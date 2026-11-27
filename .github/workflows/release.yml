@@ -13,7 +13,7 @@ concurrency:
   group: release
   cancel-in-progress: false
 jobs:
-  # Create the release once up front; parallel builds racing to create it made duplicate releases.
+  # Create the release once up front, as a draft (apps can't see drafts); parallel builds racing to create it made duplicate releases.
   create-release:
     runs-on: ubuntu-latest
     outputs:
@@ -37,7 +37,7 @@ jobs:
       - run: node scripts/release-notes.mjs "$TAG" > notes.md && cat notes.md
         env:
           TAG: ${{ steps.version.outputs.tag }}
-      - run: gh release create "$TAG" --title "Loop ${TAG#v}" --notes-file notes.md
+      - run: gh release create "$TAG" --title "Loop ${TAG#v}" --notes-file notes.md --draft
         env:
           TAG: ${{ steps.version.outputs.tag }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -66,3 +66,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Mac signing + notarization (optional; add these repo secrets once you have an Apple Developer account):
           # CSC_LINK, CSC_KEY_PASSWORD, APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
+  # Go public only after every installer + latest*.yml is uploaded; apps saw a half-uploaded release before.
+  publish:
+    needs: [create-release, build]
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+        env:
+          TAG: ${{ needs.create-release.outputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
