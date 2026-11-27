@@ -105,7 +105,35 @@
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { background: var(--divider); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
   .letter { display: inline-grid; place-items: center; background: var(--primary); color: var(--primary-fg); font-weight: 600; }
-  .foot { padding-top: 8px; }
+  .foot { padding-top: 8px; display: flex; gap: 6px; align-items: center; }
+  .foot .theme { flex: 1; }
+  /* Updates bell: sits in the theme-switcher row; a blue dot when a new version is out. */
+  .bell { position: relative; width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: var(--r-panel); color: var(--subtle); -webkit-app-region: no-drag; }
+  .bell:hover { background: var(--chip-hover); color: var(--ink); }
+  .bell.on { color: var(--ink); }
+  .bell svg.hi { width: 16px; height: 16px; }
+  .bell .updot { position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: #2563eb; box-shadow: 0 0 0 2px var(--tray); }
+  /* Updates page: same frame/panel structure as Home and Passwords. */
+  .upd { display: flex; align-items: center; gap: 12px; }
+  .upd .lt div { white-space: normal; }
+  .bar { height: 6px; border-radius: 99px; background: var(--chip-hover); overflow: hidden; margin-top: 8px; }
+  .bar > div { height: 100%; background: var(--primary); border-radius: 99px; transition: width .2s; }
+  .err { margin-top: 6px; color: var(--danger); }
+  .rel { padding: 16px; }
+  .rel + .rel { border-top: 1px solid var(--divider); }
+  .rel .rh { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+  .rel .rh b { font-weight: 600; color: var(--ink-strong); }
+  .rel p, .rel li { color: var(--subtle); }
+  .rel p { margin: 0 0 8px; }
+  .rel ul b, .rel p b { color: var(--ink); font-weight: 500; }
+  .rel h3 { margin: 12px 0 4px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--ink); }
+  .rel ul { margin: 0; padding-left: 18px; }
+  .rel li { margin: 0 0 4px; }
+  .rel li::marker { color: var(--faint); }
+  .rel > :last-child { margin-bottom: 0; }
+  .tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--r-chip); font-size: 12px; font-weight: 500; letter-spacing: 0; }
+  .tag.now { color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
+  .tag.new { color: #2563eb; background: color-mix(in srgb, #2563eb 12%, transparent); }
   /* Segmented: track with 4px pad, the selected item a small panel. */
   .theme { display: flex; padding: var(--pad); border-radius: var(--r-panel); background: var(--chip-hover); }
   .theme button { flex: 1; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--subtle); }
@@ -243,6 +271,7 @@
         <button data-theme="system" title="Match system"><i data-icon="monitor"></i></button>
         <button data-theme="dark" title="Dark"><i data-icon="moon"></i></button>
       </div>
+      <button class="bell" id="bell" data-act="updates" title="Updates"><i data-icon="update"></i></button>
     </div>
   </aside>
 
@@ -304,6 +333,7 @@
   const views = {}, forms = {}, filled = {}, dismissed = {}, blocked = {};
   const nav = {}; // per open login: {url, loading, back, fwd}
   let cur = null, page = 'home', query = '', prompt = null, wvPreload = '';
+  let upd = { state: 'idle', releases: [] }, justUpdated = null; // from main.js; see "updates" there
 
   // Older versions stored {id, name, url}.
   for (const a of accs) if (!a.group) { a.group = hostOf(a.url); a.label = a.name; delete a.name; }
@@ -412,7 +442,7 @@
     $('#backBtn').disabled = !st.back;
     $('#fwdBtn').disabled = !st.fwd;
     const r = $('#reloadBtn');
-    r.disabled = !a;
+    r.disabled = !a && page === 'new'; // Loop's own pages refresh too
     $('#extBtn').disabled = !a;
     r.dataset.act = st.loading ? 'stop' : 'reload';
     r.title = st.loading ? 'Stop loading' : 'Reload (⌘R)';
@@ -509,6 +539,61 @@
       <div class="ffoot"><span>Shared by all logins</span><span>${gAccounts.length} total</span></div></div></div>`;
   }
 
+  /* ---------- updates ---------- */
+
+  function renderUpdNav() {
+    const b = $('#bell'), dot = upd.state === 'available' || upd.state === 'downloading';
+    b.classList.toggle('on', !cur && page === 'updates');
+    b.title = dot ? `Loop ${upd.latest?.version} is available` : 'Updates';
+    if (dot !== !!b.querySelector('.updot')) b.innerHTML = icon('update') + (dot ? '<span class="updot"></span>' : '');
+  }
+
+  // Release notes are short Markdown written by scripts/release-notes.mjs: "### New" headings + "- item" bullets.
+  function notesHtml(md) {
+    const inline = t => esc(t.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/__|`/g, '')).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\*\*/g, '');
+    let h = '', list = false;
+    for (const raw of md.split(/\r?\n/)) {
+      const l = raw.trim(), li = l.match(/^[-*]\s+(.*)/);
+      if (list && !li) { h += '</ul>'; list = false; }
+      if (li) { if (!list) { h += '<ul>'; list = true; } h += `<li>${inline(li[1])}</li>`; }
+      else if (/^#+\s/.test(l)) h += `<h3>${inline(l.replace(/^#+\s*/, ''))}</h3>`;
+      else if (l) h += `<p>${inline(l)}</p>`;
+    }
+    return (list ? h + '</ul>' : h) || '<p>Small fixes and improvements.</p>';
+  }
+
+  function renderUpdates() {
+    const { state, latest, current, packaged } = upd;
+    const btn = (act, label, cls = 'outline') => `<button class="btn ${cls}" data-act="${act}">${label}</button>`;
+    const safe = 'Your logins, passwords and tabs stay exactly as they are.';
+    let t, sub, action = '', extra = '';
+    if (!packaged) { t = 'Development build'; sub = 'Updates install in the downloaded app (DMG / EXE).'; }
+    else if (state === 'available') { t = `Loop ${esc(latest.version)} is ready to install`; sub = `One click — Loop restarts by itself. ${safe}`; action = btn('upd-install', 'Update now', 'primary'); }
+    else if (state === 'downloading') { t = `Downloading Loop ${esc(latest.version)}… ${upd.progress || 0}%`; sub = safe; extra = `<div class="bar"><div style="width:${upd.progress || 0}%"></div></div>`; }
+    else if (state === 'installing') { t = 'Installing…'; sub = 'Loop will close and reopen in a moment.'; }
+    else if (state === 'checking') { t = 'Checking for updates…'; sub = `You have version ${esc(current)}.`; }
+    else if (state === 'error') { t = 'Couldn’t check for updates'; sub = 'Check your internet connection.'; action = btn('upd-check', 'Try again'); }
+    else { t = justUpdated ? `Updated to Loop ${esc(current)}` : 'Loop is up to date'; sub = justUpdated ? 'All done — see what’s new below.' : `You have the latest version, ${esc(current)}.`; action = btn('upd-check', icon('reload') + 'Check again'); }
+    if (upd.error) extra += `<div class="err">${esc(upd.error)}</div>`;
+    const month = d => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+    const rels = upd.releases.map(r => `<div class="rel"><div class="rh"><b>Loop ${esc(r.version)}</b>
+        ${r.version === current ? '<span class="tag now">Installed</span>' : ''}${packaged && r === latest && verGt(r.version, current) ? '<span class="tag new">New</span>' : ''}
+        <span class="host">${month(r.date)}</span></div>${notesHtml(r.notes)}</div>`).join('');
+    return `<div><div class="phead"><h1>Updates</h1><p class="desc">New features and fixes for Loop · version ${esc(current)}</p></div>
+      <div class="frame"><div class="fpanel"><div class="upd"><span class="tile">${icon(state === 'uptodate' ? 'check' : 'update')}</span>
+        <div class="lt"><div class="t">${t}</div><div class="s">${sub}</div>${extra}</div>${action}</div></div></div>
+      <div class="frame" style="margin-top:12px"><div class="fhead"><span class="ftitle">Changelog</span></div>
+        <div class="fpanel flush">${rels || `<div class="rel">${state === 'checking' ? 'Loading…' : 'No releases yet.'}</div>`}</div>
+        <div class="ffoot"><span>From GitHub releases</span><span>${upd.releases.length} ${upd.releases.length === 1 ? 'release' : 'releases'}</span></div></div></div>`;
+  }
+  const verGt = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+
+  function onUpdate(u) {
+    upd = u;
+    if (!cur && page === 'updates') $('#page').innerHTML = renderUpdates();
+    renderUpdNav();
+  }
+
   const renderNewTab = () => `<div class="newtab"><input class="bigbar" id="newUrl" placeholder="Search Google or enter a web address" spellcheck="false" autocomplete="off"><div class="hint" id="hint"></div></div>`;
 
   function render() {
@@ -521,7 +606,8 @@
     if (!cur) $('#find').classList.add('hide');
     $('#dragstrip').hidden = !!cur;
     // The new-tab page is left alone once drawn, so background re-renders don't wipe what's typed.
-    if (!cur && !(page === 'new' && $('#newUrl'))) $('#page').innerHTML = page === 'home' ? renderHome() : page === 'new' ? renderNewTab() : renderPasswords();
+    if (!cur && !(page === 'new' && $('#newUrl'))) $('#page').innerHTML = page === 'home' ? renderHome() : page === 'new' ? renderNewTab() : page === 'updates' ? renderUpdates() : renderPasswords();
+    renderUpdNav();
     document.querySelectorAll('#theme button').forEach(b => b.classList.toggle('on', b.dataset.theme === theme));
   }
 
@@ -844,6 +930,11 @@
     $('#findN').textContent = '';
     views[cur]?.stopFindInPage('clearSelection');
   }
+  async function refreshPage() {
+    if (page === 'updates') return api.updateCheck();
+    if (page === 'passwords') gAccounts = await api.googleAccounts();
+    await refreshCreds(); render();
+  }
   const commands = {
     newtab() {
       cur = null; page = 'new'; render();
@@ -859,10 +950,12 @@
     search: focusUrl,
     find: openFind,
     home() { cur = null; page = 'home'; render(); },
+    updates() { cur = null; page = 'updates'; render(); },
     back: () => views[cur]?.canGoBack() && views[cur].goBack(),
     fwd: () => views[cur]?.canGoForward() && views[cur].goForward(),
-    reload: () => views[cur]?.reload(),
-    hardreload: () => views[cur]?.reloadIgnoringCache(),
+    // ⌘R / Ctrl+R: reload the open site; on Loop's own pages, refresh them (Updates re-checks GitHub).
+    reload: () => cur ? views[cur]?.reload() : refreshPage(),
+    hardreload: () => cur ? views[cur]?.reloadIgnoringCache() : refreshPage(),
     zoomin: () => zoom(.5),
     zoomout: () => zoom(-.5),
     zoomreset: () => zoom(0),
@@ -909,6 +1002,9 @@
         api.googleAccounts().then(l => { gAccounts = l; if (!cur && page === 'passwords') render(); });
         break;
       case 'add': commands.newtab(); break;
+      case 'updates': commands.updates(); if (upd.state !== 'available') api.updateCheck(); break;
+      case 'upd-check': api.updateCheck(); break;
+      case 'upd-install': api.updateInstall(); break;
       case 'findclose': closeFind(); break;
       case 'toggle': groups[k].collapsed = !groups[k].collapsed; save(); render(); break;
       case 'addto': addAccount(k); break;
@@ -1087,6 +1183,10 @@
     api.theme(theme);
     wvPreload = (await api.paths()).webviewPreload;
     await refreshCreds();
+    api.onUpdate(onUpdate);
+    upd = await api.updateGet();
+    justUpdated = upd.justUpdated;
+    if (justUpdated) setTimeout(() => toast(`Updated to Loop ${justUpdated}`), 600);
     save();
     render();
     for (const k in groups) if (groups[k].v !== 3 || !groups[k].icon) fetchMeta(k);

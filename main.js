@@ -10,6 +10,17 @@ const { pathToFileURL } = require('url');
 // (~/Library/Application Support/Accounts: logins, sessions) and the Keychain key ("Accounts Safe Storage")
 // that saved passwords are encrypted with. Renaming it would lose every login and make passwords unreadable.
 app.setName('Accounts');
+// Dev build (npm start) gets its own data folder so it can run next to the installed app (two apps can't share
+// one profile: the second sees it locked and starts empty). First dev run starts from a copy of your real data.
+if (!app.isPackaged) {
+  const real = app.getPath('userData'), dev = real + '-dev';
+  const skip = new Set(['Cache', 'Code Cache', 'GPUCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'GraphiteDawnCache', 'GPUPersistentCache', 'CacheStorage', 'ScriptCache', 'DevToolsActivePort', 'SingletonLock']);
+  if (!fs.existsSync(dev) && fs.existsSync(real)) {
+    try { fs.cpSync(real, dev, { recursive: true, filter: src => !skip.has(path.basename(src)) }); }
+    catch (err) { console.warn('dev data copy incomplete:', err.message); }
+  }
+  app.setPath('userData', dev);
+}
 app.setAboutPanelOptions({ applicationName: 'Loop' });
 
 // Present as Google Chrome of the same engine version, like a normal browser: no Electron/app tokens in the
@@ -296,36 +307,129 @@ app.whenReady().then(() => {
   if (!app.isPackaged) app.dock?.setIcon(path.join(__dirname, 'build/icon.png'));
   buildMenu(win);
   win.loadFile('index.html');
-  setupUpdates(win);
+  setupUpdates();
 });
 
-/* ---------- auto-update (GitHub Releases) ---------- */
+/* ---------- updates (GitHub Releases) ---------- */
 
-// Checks at launch and every 4 hours, downloads in the background, installs on quit or when you choose Restart.
-// Mac needs a Developer-ID-signed build for this (Squirrel.Mac refuses unsigned apps); Windows works unsigned.
-let updateWin;
-function setupUpdates(win) {
-  updateWin = win;
-  if (!app.isPackaged) return;
-  autoUpdater.on('update-downloaded', async info => {
-    const { response } = await dialog.showMessageBox(win, {
-      type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1,
-      message: `Loop ${info.version} is ready`, detail: 'Restart to finish updating. Your tabs and passwords stay as they are.',
-    });
-    if (response === 0) autoUpdater.quitAndInstall();
-  });
-  autoUpdater.on('error', err => console.warn('update check failed:', err?.message)); // offline, unsigned Mac, no release yet
-  checkForUpdates(false);
-  setInterval(() => checkForUpdates(false), 4 * 60 * 60 * 1000);
+// The Updates page reads every release from GitHub (version, date, notes) and installs the newest one on click.
+// Windows: electron-updater (NSIS). Mac: the app is unsigned, so Squirrel.Mac refuses it; instead we download the
+// release zip and swap Loop.app in place. Either way only the app is replaced: logins, passwords and tabs live in
+// the user-data folder, which updates never touch.
+const REPO = 'khawardev/loop';
+const verCmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
+const upd = { state: 'idle', current: app.getVersion(), latest: null, releases: [], progress: 0, error: '', justUpdated: null, packaged: app.isPackaged };
+const sendUpd = () => mainWin && !mainWin.isDestroyed() && mainWin.webContents.send('update', upd);
+const setUpd = patch => { Object.assign(upd, patch); sendUpd(); };
+
+// "Updated to x" shows once after the version goes up.
+function noteVersion() {
+  const f = path.join(app.getPath('userData'), 'last-version.json');
+  let last = null; try { last = JSON.parse(fs.readFileSync(f, 'utf8')).version; } catch {}
+  if (last && verCmp(upd.current, last) > 0) upd.justUpdated = upd.current;
+  if (last !== upd.current) fs.writeFileSync(f, JSON.stringify({ version: upd.current }));
 }
-async function checkForUpdates(manual) {
-  if (!app.isPackaged) return manual && dialog.showMessageBox(updateWin, { message: 'Updates only work in the installed app.' });
+
+// Feed entries → {version, date, notes}; notes come back as the Markdown-ish text the Updates page renders.
+const unesc = t => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+function parseFeed(xml) {
+  return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map(([, e]) => {
+    const tag = e.match(/releases\/tag\/([^"]+)"/)?.[1] || '';
+    const html = unesc(e.match(/<content[^>]*>([\s\S]*?)<\/content>/)?.[1] || '');
+    const notes = unesc(html
+      .replace(/<h\d[^>]*>([\s\S]*?)<\/h\d>/g, '\n### $1\n').replace(/<li[^>]*>([\s\S]*?)<\/li>/g, '\n- $1')
+      .replace(/<(strong|b)>([\s\S]*?)<\/\1>/g, '**$2**').replace(/<\/p>|<br\s*\/?>/g, '\n').replace(/<[^>]+>/g, ''))
+      .split('\n').map(l => l.trim()).filter(l => l && !/^co-authored-by:/i.test(l)).join('\n');
+    return { version: decodeURIComponent(tag).replace(/^v/, ''), date: e.match(/<updated>([^<]+)/)?.[1], notes };
+  }).filter(x => /^\d+\.\d+\.\d+$/.test(x.version));
+}
+
+async function checkUpdates() {
+  if (['checking', 'downloading', 'installing'].includes(upd.state)) return;
+  setUpd({ state: 'checking', error: '' });
   try {
-    const r = await autoUpdater.checkForUpdates();
-    if (manual && !r?.isUpdateAvailable) dialog.showMessageBox(updateWin, { message: 'Loop is up to date', detail: `Version ${app.getVersion()}` });
+    // The releases.atom feed, not the REST API: the API allows 60 calls/hour per IP (an office shares one IP).
+    const r = await net.fetch(`https://github.com/${REPO}/releases.atom`, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`GitHub answered ${r.status}`);
+    const releases = parseFeed(await r.text()).sort((a, b) => verCmp(b.version, a.version));
+    const latest = releases[0] || null;
+    setUpd({ releases, latest, state: app.isPackaged && latest && verCmp(latest.version, upd.current) > 0 ? 'available' : 'uptodate' });
   } catch (err) {
-    if (manual) dialog.showMessageBox(updateWin, { type: 'warning', message: 'Couldn’t check for updates', detail: err?.message || String(err) });
+    setUpd({ state: 'error', error: 'Couldn’t reach GitHub. Check your internet and try again.' });
+    console.warn('update check failed:', err?.message);
   }
 }
+
+async function installUpdate() {
+  if (upd.state !== 'available') return;
+  setUpd({ state: 'downloading', progress: 0, error: '' });
+  try { isMac ? await installMac(upd.latest) : await installWin(); }
+  catch (err) { setUpd({ state: 'available', error: 'The update didn’t finish: ' + (err?.message || err) + '. Nothing was changed.' }); }
+}
+
+async function installWin() {
+  autoUpdater.autoDownload = false;
+  autoUpdater.removeAllListeners('download-progress');
+  autoUpdater.on('download-progress', p => setUpd({ progress: Math.round(p.percent) }));
+  await autoUpdater.checkForUpdates();
+  await autoUpdater.downloadUpdate();
+  setUpd({ state: 'installing' });
+  autoUpdater.quitAndInstall(true, true); // silent install, then reopen Loop
+}
+
+async function installMac(rel) {
+  const appPath = path.resolve(process.execPath, '../../..'); // …/Loop.app
+  const dir = path.dirname(appPath);
+  let writable = !appPath.startsWith('/Volumes/') && !appPath.includes('AppTranslocation');
+  try { fs.accessSync(dir, fs.constants.W_OK); } catch { writable = false; }
+  const dl = `https://github.com/${REPO}/releases/download/v${rel.version}/`;
+  rel = { ...rel, zip: `${dl}Loop-${rel.version}-universal-mac.zip`, dmg: `${dl}Loop-${rel.version}-universal.dmg` };
+  if (!writable) {
+    // Running from the DMG or a read-only folder: hand over the new DMG to drag into Applications.
+    shell.openExternal(rel.dmg || `https://github.com/${REPO}/releases/latest`);
+    return setUpd({ state: 'available', error: 'Loop isn’t in your Applications folder, so it can’t replace itself. The new version is downloading in your browser — open it and drag Loop to Applications.' });
+  }
+  const tmp = fs.mkdtempSync(path.join(app.getPath('temp'), 'loop-update-'));
+  const zip = path.join(tmp, 'Loop.zip');
+  const r = await net.fetch(rel.zip);
+  if (!r.ok) throw new Error(`download failed (${r.status})`);
+  const total = +r.headers.get('content-length') || 0;
+  const out = fs.createWriteStream(zip);
+  let got = 0;
+  for await (const chunk of r.body) {
+    got += chunk.length;
+    if (!out.write(chunk)) await new Promise(res => out.once('drain', res));
+    if (total) upd.progress !== Math.round(got / total * 100) && setUpd({ progress: Math.round(got / total * 100) });
+  }
+  await new Promise((res, rej) => out.end(err => err ? rej(err) : res()));
+  const { execFileSync, spawn } = require('child_process');
+  execFileSync('/usr/bin/ditto', ['-x', '-k', zip, tmp]);
+  const fresh = path.join(tmp, 'Loop.app');
+  if (!fs.existsSync(fresh)) throw new Error('the download had no Loop.app');
+  setUpd({ state: 'installing' });
+  // After Loop quits: keep the old app as a backup until the new one is in place, then reopen.
+  const q = s => `'${s.replace(/'/g, `'\\''`)}'`;
+  const script = `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; done
+if mv ${q(appPath)} ${q(appPath + '.old')}; then
+  if mv ${q(fresh)} ${q(appPath)}; then rm -rf ${q(appPath + '.old')}; else mv ${q(appPath + '.old')} ${q(appPath)}; fi
+fi
+xattr -dr com.apple.quarantine ${q(appPath)} 2>/dev/null
+open ${q(appPath)}; rm -rf ${q(tmp)}`;
+  spawn('/bin/sh', ['-c', script], { detached: true, stdio: 'ignore' }).unref();
+  app.quit();
+}
+
+ipcMain.handle('update:get', () => upd);
+ipcMain.handle('update:check', () => checkUpdates());
+ipcMain.handle('update:install', () => installUpdate());
+
+function setupUpdates() {
+  noteVersion();
+  autoUpdater.on('error', err => console.warn('updater:', err?.message));
+  checkUpdates();
+  setInterval(checkUpdates, 4 * 60 * 60 * 1000);
+}
+// Menu item: open the Updates page and check now.
+function checkForUpdates() { mainWin?.webContents.send('cmd', 'updates'); checkUpdates(); }
 
 app.on('window-all-closed', () => app.quit());

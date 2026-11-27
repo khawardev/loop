@@ -27,6 +27,7 @@ const map = {
   warn: 'AlertCircleIcon',
   edit: 'PencilEdit02Icon',
   external: 'LinkSquare02Icon',
+  update: 'BellDotIcon',
 };
 
 const kebab = s => s.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
