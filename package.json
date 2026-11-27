@@ -1,7 +1,7 @@
 {
   "name": "loop",
   "productName": "Loop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Every login in its own tab.",
   "author": "Loop",
   "repository": "github:khawardev/loop",
@@ -18,19 +18,41 @@
   "build": {
     "appId": "app.loop.desktop",
     "productName": "Loop",
-    "directories": { "output": "release" },
-    "files": ["main.js", "preload.js", "webview-preload.js", "index.html", "icons.js", "build/icon.png", "package.json"],
-    "publish": [{ "provider": "github", "releaseType": "release" }],
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "webview-preload.js",
+      "index.html",
+      "icons.js",
+      "build/icon.png",
+      "package.json"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "releaseType": "release"
+      }
+    ],
     "mac": {
-      "target": ["dmg", "zip"],
+      "target": [
+        "dmg",
+        "zip"
+      ],
       "icon": "build/icon.icns",
       "category": "public.app-category.productivity",
       "identity": "-",
       "hardenedRuntime": false
     },
-    "dmg": { "title": "Loop" },
+    "dmg": {
+      "title": "Loop"
+    },
     "win": {
-      "target": ["nsis"],
+      "target": [
+        "nsis"
+      ],
       "icon": "build/icon.png"
     },
     "nsis": {
