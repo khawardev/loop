@@ -9,8 +9,8 @@ const map = {
   plus: 'Add01Icon',
   chevron: 'ArrowRight01Icon',
   x: 'Cancel01Icon',
-  back: 'ArrowLeft02Icon',
-  forward: 'ArrowRight02Icon',
+  back: 'ArrowLeft01Icon',
+  forward: 'ArrowRight01Icon',
   reload: 'ReloadIcon',
   more: 'MoreHorizontalIcon',
   user: 'UserIcon',
@@ -27,7 +27,8 @@ const map = {
   warn: 'AlertCircleIcon',
   edit: 'PencilEdit02Icon',
   external: 'LinkSquare02Icon',
-  update: 'BellDotIcon',
+  update: 'NotificationCircleIcon',
+  sidebar: 'SidebarLeftIcon',
 };
 
 const kebab = s => s.replace(/[A-Z]/g, c => '-' + c.toLowerCase());

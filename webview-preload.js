@@ -4,7 +4,18 @@ const { ipcRenderer, webFrame } = require('electron');
 
 // Report the same "Google Chrome" brands main.js sends in request headers, so page scripts see one consistent
 // browser. Runs in the page's own world before its scripts.
-{
+// On Google sign-in, present as Firefox instead (Google blocks embedded Chromium; see FIREFOX_UA in main.js).
+if (location.hostname === 'accounts.google.com') {
+  const ua = process.platform === 'win32'
+    ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0'
+    : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0';
+  webFrame.executeJavaScript(`(() => {
+    const N = Navigator.prototype, def = (k, v) => Object.defineProperty(N, k, { get: () => v, configurable: true });
+    def('userAgent', ${JSON.stringify(ua)}); def('appVersion', ${JSON.stringify(ua.slice(8))}); def('vendor', '');
+    def('userAgentData', undefined); def('oscpu', ${JSON.stringify(process.platform === 'win32' ? 'Windows NT 10.0; Win64; x64' : 'Intel Mac OS X 10.15')});
+    try { delete window.chrome; } catch {}
+  })()`);
+} else {
   const major = process.versions.chrome.split('.')[0], full = process.versions.chrome;
   webFrame.executeJavaScript(`(() => {
     const d = navigator.userAgentData; if (!d) return;

@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('api', {
   credsUpdate: invoke('creds:update'),
   googleAccounts: invoke('google:accounts'),
   openExternal: invoke('open-external'),
+  suggest: invoke('suggest'),
+  focusHost: invoke('focus-host'),
   updateGet: invoke('update:get'),
   updateCheck: invoke('update:check'),
   updateInstall: invoke('update:install'),

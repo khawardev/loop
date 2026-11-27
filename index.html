@@ -11,8 +11,8 @@
   /* Inset Frame design system (vibrant.design/): grey tray, white panel inset 4px, ring not border, ink primary. */
   :root {
     --tray: #f2f2f0; --panel: #fff; --hover: #fafaf9; --ink: #111; --ink-strong: #111; --subtle: #6f6f6b; --faint: #a3a39e;
-    --ring: rgba(0,0,0,.09); --divider: #e7e7e3; --primary: #111; --primary-fg: #fff; --chip-hover: rgba(0,0,0,.045);
-    --success: #15803d; --danger: #dc2626;
+    --ring: rgba(0,0,0,.09); --divider: #e7e7e3; --primary: #111; --primary-fg: #fff; --chip-hover: rgba(0,0,0,.045); --press: rgba(0,0,0,.08);
+    --success: #15803d; --danger: #dc2626; --info: #2563eb;
     --shadow-panel: 0 1px 2px 0 rgba(0,0,0,.06), 0 0 0 1px rgba(0,0,0,.09);
     --shadow-primary: 0 1px 2px 0 rgba(0,0,0,.2);
     --shadow-frame: 0 0 0 1px rgba(0,0,0,.06), 0 16px 48px rgba(0,0,0,.14);
@@ -21,8 +21,8 @@
   @media (prefers-color-scheme: dark) {
     :root {
       --tray: #1c1c1c; --panel: #242424; --hover: #2a2a2a; --ink: #ededed; --ink-strong: #fafafa; --subtle: #8f8f8f; --faint: #6b6b6b;
-      --ring: rgba(255,255,255,.09); --divider: #2a2a2a; --primary: #fafafa; --primary-fg: #111; --chip-hover: rgba(255,255,255,.05);
-      --success: #4ade80; --danger: #f05252;
+      --ring: rgba(255,255,255,.09); --divider: #2a2a2a; --primary: #fafafa; --primary-fg: #111; --chip-hover: rgba(255,255,255,.05); --press: rgba(255,255,255,.09);
+      --success: #4ade80; --danger: #f05252; --info: #60a5fa;
       --shadow-panel: 0 1px 2px 0 rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.09);
       --shadow-primary: 0 1px 2px 0 rgba(0,0,0,.5);
       --shadow-frame: 0 0 0 1px rgba(255,255,255,.07), 0 16px 48px rgba(0,0,0,.5);
@@ -39,16 +39,26 @@
 
   /* ---------- sidebar: lives on the tray ---------- */
   #side { width: 244px; flex: none; display: flex; flex-direction: column; padding: 0 8px 8px 10px; -webkit-app-region: drag; }
-  #side button, #side input, .urlbar, .item, .grp, .theme { -webkit-app-region: no-drag; }
+  #side button, #side input, .urlbar, .item, .grp { -webkit-app-region: no-drag; }
   /* Strip over the top of home/passwords/new-tab pages so the window drags there too (hidden while a site is open, so it never blocks the site). */
   #dragstrip { position: absolute; left: 0; right: 0; top: 0; height: 28px; z-index: 2; -webkit-app-region: drag; }
-  .win .top { padding-left: 8px; } /* no traffic lights on Windows */
+  .win .top, .win #strip { padding-left: 8px; } /* no traffic lights on Windows */
+  /* ⌘S / Ctrl+S hides the sidebar: it slides shut and the panel gains a slim strip on top for the toggle. */
+  #side { transition: width .22s ease, padding .22s ease, opacity .18s ease; overflow: hidden; }
+  #side > * { min-width: 226px; } /* clip while sliding instead of squashing the rows */
+  #main { transition: margin .22s ease; }
+  #strip { position: fixed; left: 0; right: 0; top: 0; height: 40px; display: flex; align-items: center; padding-left: 80px; -webkit-app-region: drag; opacity: 0; pointer-events: none; transition: opacity .18s ease; }
+  #strip button { -webkit-app-region: no-drag; color: var(--faint); }
+  .side-off #side { width: 0; padding-left: 0; padding-right: 0; opacity: 0; }
+  .side-off #main { margin-top: 40px; margin-left: var(--pad); }
+  .side-off #strip { opacity: 1; pointer-events: auto; }
   .top { height: 44px; flex: none; display: flex; align-items: center; gap: 2px; padding-left: 72px; }
   .navbtn { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--subtle); }
   .navbtn:hover { background: var(--chip-hover); color: var(--ink); }
+  .top .navbtn { color: var(--faint); } /* muted like the rest of the top row */
+  #reloadBtn svg.hi { width: 14px; height: 14px; }
   .navbtn:disabled { opacity: .35; cursor: default; background: none !important; }
   .urlbar { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; margin: 4px 0 12px; border-radius: var(--r-control); background: var(--chip-hover); color: var(--subtle); }
-  .urlbar:focus-within { background: var(--panel); box-shadow: var(--shadow-panel); }
   .urlbar input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 13px; }
   .urlbar input::placeholder { color: var(--faint); }
   .urlbar input:not(:focus) { text-overflow: ellipsis; }
@@ -56,7 +66,8 @@
   .ustate svg { width: 14px; height: 14px; }
   .spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--divider); border-top-color: var(--ink); animation: spin .7s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  #nav { flex: 1; overflow-y: auto; margin: 0 -8px 0 -10px; padding: 1px 8px 1px 10px; }
+  #nav { flex: 1; overflow-y: auto; margin: 0 -8px 0 -10px; padding: 1px 8px 1px 10px; display: flex; flex-direction: column; gap: 3px; }
+  #nav > * { flex: none; }
   /* Section nav: rows on the tray, the current one a small white panel. */
   .item, .grp { position: relative; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px; border-radius: var(--r-control); cursor: pointer; color: var(--ink); font-size: 13.5px; }
   .item:hover, .grp:hover { background: var(--chip-hover); }
@@ -80,6 +91,11 @@
   .grp:hover .ibtn { display: inline-grid; }
   .grp:hover .count { display: none; }
   .item.acc { padding-left: 30px; gap: 12px; }
+  /* Expand/collapse a site's logins: grid rows 0fr→1fr animates to the content's real height. */
+  .kids { display: grid; grid-template-rows: 0fr; opacity: 0; margin-top: -3px; transition: grid-template-rows .22s ease, opacity .18s ease, margin-top .22s ease; }
+  .kids.open { grid-template-rows: 1fr; opacity: 1; margin-top: 0; }
+  .kids > div { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 3px; }
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; }
   /* drag & drop */
   .dragging { opacity: .4; }
   /* A straight line between rows (an inset shadow would follow the row's rounded corners). */
@@ -97,7 +113,7 @@
   .badge { position: absolute; right: -6px; bottom: -5px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 99px; display: grid; place-items: center; font-size: 8.5px; line-height: 1; font-weight: 700; color: #fff; box-shadow: 0 0 0 2px var(--tray); }
   .lrow .badge { box-shadow: 0 0 0 2px var(--panel); }
   .acc-ico.lg .badge { min-width: 17px; height: 17px; font-size: 10px; }
-  .fav { flex: none; border-radius: 5px; object-fit: contain; }
+  .fav { flex: none; border-radius: 28%; object-fit: contain; } /* scales with size so the plate stays concentric with the icon's own rounded tile */
   /* Same favicon look in light and dark: a white padded plate with the ring (black logos stay visible on dark). */
   img.fav { background: #fff; padding: 2px; box-shadow: var(--shadow-panel); }
   .fav.letter { box-shadow: var(--shadow-panel); }
@@ -105,14 +121,6 @@
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { background: var(--divider); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
   .letter { display: inline-grid; place-items: center; background: var(--primary); color: var(--primary-fg); font-weight: 600; }
-  .foot { padding-top: 8px; display: flex; gap: 6px; align-items: center; }
-  .foot .theme { flex: 1; }
-  /* Updates bell: sits in the theme-switcher row; a blue dot when a new version is out. */
-  .bell { position: relative; width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: var(--r-panel); color: var(--subtle); -webkit-app-region: no-drag; }
-  .bell:hover { background: var(--chip-hover); color: var(--ink); }
-  .bell.on { color: var(--ink); }
-  .bell svg.hi { width: 16px; height: 16px; }
-  .bell .updot { position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: #2563eb; box-shadow: 0 0 0 2px var(--tray); }
   /* Updates page: same frame/panel structure as Home and Passwords. */
   .upd { display: flex; align-items: center; gap: 12px; }
   .upd .lt div { white-space: normal; }
@@ -131,15 +139,6 @@
   .rel li { margin: 0 0 4px; }
   .rel li::marker { color: var(--faint); }
   .rel > :last-child { margin-bottom: 0; }
-  .tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--r-chip); font-size: 12px; font-weight: 500; letter-spacing: 0; }
-  .tag.now { color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
-  .tag.new { color: #2563eb; background: color-mix(in srgb, #2563eb 12%, transparent); }
-  /* Segmented: track with 4px pad, the selected item a small panel. */
-  .theme { display: flex; padding: var(--pad); border-radius: var(--r-panel); background: var(--chip-hover); }
-  .theme button { flex: 1; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--subtle); }
-  .theme button:hover { color: var(--ink); }
-  .theme button.on { background: var(--panel); color: var(--ink); box-shadow: var(--shadow-panel); }
-  .theme svg.hi { width: 15px; height: 15px; }
 
   /* ---------- main panel: inset 4px from the window tray ---------- */
   #main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; margin: var(--pad) var(--pad) var(--pad) 0; background: var(--panel); border-radius: var(--r-panel); box-shadow: var(--shadow-panel); overflow: hidden; }
@@ -150,7 +149,10 @@
   #stage { flex: 1; position: relative; }
   webview { position: absolute; inset: 0; }
   .hide { visibility: hidden; pointer-events: none; }
-  #page { position: absolute; inset: 0; overflow-y: auto; padding: 32px; user-select: text; }
+  #page { position: absolute; inset: 0; overflow-y: auto; padding: 32px 16px; user-select: text; }
+  @media (min-width: 1000px) { #page { padding: 32px; } } /* window width incl. sidebar ≈ md for the panel */
+  #page { scrollbar-gutter: stable both-edges; } /* same centre with or without a scrollbar, so pages line up */
+  #page > :not(.newtab) { max-width: 768px; margin-inline: auto; width: 100%; } /* pages read like a website: centred, capped */
 
   /* ---------- Frame ---------- */
   .frame { display: flex; flex-direction: column; min-width: 0; background: var(--tray); border-radius: var(--r-frame); padding: var(--pad); }
@@ -168,11 +170,28 @@
   #findN { font-size: 12px; color: var(--subtle); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
 
   /* new tab */
-  .newtab { height: 100%; display: grid; place-content: center; margin-top: -40px; }
+  /* New tab: the bar sits exactly where the ⌘L bar floats (centred), on a faint tint like that overlay. */
+  .newtab { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 6vh; background: color-mix(in srgb, var(--tray) 50%, transparent); }
+  .newtab .hint { position: absolute; top: calc(50% - 3vh + 36px); }
   .bigbar { width: min(560px, 70vw); height: 50px; padding: 0 20px; border-radius: 14px; border: 1px solid var(--divider); background: var(--panel); outline: 0; font-size: 15px; box-shadow: 0 14px 44px rgba(0,0,0,.09), 0 2px 6px rgba(0,0,0,.04); }
   .bigbar::placeholder { color: var(--faint); }
-  #omni { position: absolute; inset: 0; z-index: 6; display: flex; justify-content: center; align-items: flex-start; padding-top: 22vh; background: rgba(0,0,0,.12); }
-  #omni.hide { display: none; }
+  /* ⌘L: the address bar floats over a blurred page tinted with the theme's own colour (light in light mode, dark in dark), fading and settling in/out. */
+  #omni { position: absolute; inset: 0; z-index: 6; display: flex; justify-content: center; align-items: center; padding-bottom: 6vh; background: color-mix(in srgb, var(--tray) 62%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    opacity: 0; visibility: hidden; transition: opacity .2s ease, visibility 0s linear .2s; }
+  #omni.open { opacity: 1; visibility: visible; transition: opacity .2s ease; }
+  #omni .obox { transform: translateY(-10px) scale(.98); transition: transform .26s cubic-bezier(.2, .8, .2, 1); }
+  #omni.open .obox { transform: none; }
+  /* Suggestions under the big address bars */
+  .obox { position: relative; width: min(560px, 70vw); }
+  .obox .bigbar { width: 100%; }
+  .sugg { position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 3; max-height: 60vh; overflow-y: auto; padding: 6px; border-radius: 14px; border: 1px solid var(--divider); background: var(--panel); box-shadow: 0 14px 44px rgba(0,0,0,.09), 0 2px 6px rgba(0,0,0,.04);
+    opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity .15s ease, transform .15s ease; }
+  .sugg.show { opacity: 1; transform: none; pointer-events: auto; }
+  .sg { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; border-radius: var(--r-control); cursor: pointer; white-space: nowrap; }
+  .sg:hover, .sg.on { background: var(--chip-hover); }
+  .sg > svg.hi { color: var(--subtle); }
+  .sg .sm { flex: 0 1 auto; max-width: 62%; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+  .sg .ss { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; color: var(--subtle); }
   .newtab .hint { text-align: center; margin-top: 12px; }
 
   /* credential prompt bar */
@@ -193,8 +212,8 @@
 
   /* buttons: one shape, 32px, radius-control */
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: var(--r-control); border: 1px solid transparent; font-weight: 500; white-space: nowrap; }
-  .btn.outline, .btn.ghost { background: var(--panel); border-color: var(--divider); box-shadow: var(--shadow-panel); }
-  .btn.outline:hover, .btn.ghost:hover { background: var(--hover); }
+  .btn.outline, .btn.ghost { background: var(--panel); border-color: var(--divider); box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  .btn.outline:hover, .btn.ghost:hover { background: var(--hover); } /* subtle in both themes */
   .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); box-shadow: var(--shadow-primary); }
   .btn.primary:hover { opacity: .88; }
   .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; box-shadow: var(--shadow-primary); }
@@ -205,6 +224,8 @@
   h1 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: -.02em; color: var(--ink-strong); }
   .desc { margin: 2px 0 0; color: var(--subtle); }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+  .updgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 12px; align-items: start; }
+  @media (max-width: 1100px) { .updgrid { grid-template-columns: minmax(0, 1fr); } }
   .tile { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; background: var(--panel); box-shadow: var(--shadow-panel); flex: none; }
   .host { color: var(--subtle); font-size: 12px; line-height: 16px; }
   .lrow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; text-align: left; }
@@ -217,7 +238,6 @@
   .lt .t { font-weight: 500; }
   .lt .s { color: var(--subtle); display: flex; align-items: center; gap: 4px; }
   .lt .s svg { width: 13px; height: 13px; }
-  .status { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--r-chip); font-size: 13px; font-weight: 500; color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
   /* EmptyState: dashed box inside the panel */
   .empty { border: 1px dashed var(--ring); border-radius: var(--r-control); padding: 40px 20px; text-align: center; }
   .empty b { display: block; font-weight: 500; }
@@ -253,32 +273,63 @@
 
   #toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(20px); opacity: 0; transition: .2s; background: var(--primary); color: var(--primary-fg); box-shadow: var(--shadow-primary); padding: 8px 14px; border-radius: var(--r-control); font-weight: 500; display: flex; gap: 8px; align-items: center; pointer-events: none; z-index: 20; }
   #toast.show { opacity: 1; transform: translateX(-50%); }
+
+  /* ---------- reusable components: use these everywhere instead of per-page styling ----------
+     .btn .primary|.outline|.danger   buttons (render with btn())        .chip .success|.info   small labels (chip())
+     .icon-circle .success            round icon badge                     .dot                   blue "new" indicator
+     .seg                             segmented pill (theme switcher)      .phead.split           page title + actions
+     .pill                            small rounded button with an icon/image (Loop updates)  */
+  .chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--r-chip); font-size: 12px; font-weight: 500; color: var(--subtle); background: var(--chip-hover); white-space: nowrap; }
+  .chip.success { color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
+  .chip.info { color: var(--info); background: color-mix(in srgb, var(--info) 12%, transparent); }
+  .icon-circle { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--ink); background: var(--chip-hover); }
+  .icon-circle svg.hi { width: 13px; height: 13px; stroke-width: 2; }
+  .icon-circle.success { color: #fff; background: var(--success); }
+  .dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--info); }
+  .item .dot { margin: 0 8px; }
+  .seg { display: inline-flex; gap: 1px; padding: 2px; border-radius: 99px; border: 1px solid var(--divider); background: var(--panel); }
+  .seg button { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; color: var(--faint); }
+  .seg button:hover { color: var(--ink); background: var(--hover); }
+  .seg button.on { color: var(--ink); }
+  .seg svg.hi { width: 14px; height: 14px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 4px; border-radius: 99px; border: 1px solid var(--divider); background: var(--panel); font-size: 12.5px; font-weight: 500; color: var(--subtle); cursor: pointer; white-space: nowrap; -webkit-app-region: no-drag; }
+  .pill:hover { background: var(--hover); color: var(--ink); }
+  .pill.on { color: var(--ink); }
+  .pill .logo { width: 22px; height: 22px; flex: none; border-radius: 50%; overflow: hidden; }
+  .pill .logo img { width: 100%; height: 100%; display: block; transform: scale(1.25); } /* icon.png has ~10% transparent margin around its tile */
+  .phead.split { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+  /* Press feedback: a slightly darker background while held (instant, no transition, so redraws can't flicker). */
+  .btn.outline:active, .navbtn:active, .ibtn:active, .pill:active, .seg button:active, .item:active, .grp:active, .lrow:active, .sg:active { background: var(--press); }
+  .btn.primary:active, .btn.danger:active { opacity: .8; }
+  .item.cursor-default:active, :disabled:active { background: none !important; }
+
+  /* ---------- utilities (Tailwind names and values) ---------- */
+  .mt-2 { margin-top: 8px; } .mt-3 { margin-top: 12px; }
+  .size-4 { width: 16px; height: 16px; } .size-7 { width: 28px; height: 28px; }
+  .w-30 { width: 120px; } .p-0 { padding: 0 !important; } .rounded-full { border-radius: 50%; }
+  .text-sm { font-size: 14px; } .whitespace-pre-line { white-space: pre-line; } .cursor-default { cursor: default; }
 </style>
 </head>
 <body>
   <aside id="side">
     <div class="top">
+      <button class="navbtn" data-act="sidebar" title="Hide sidebar (⌘S)"><i data-icon="sidebar"></i></button>
       <button class="navbtn" data-act="back" id="backBtn" title="Back (⌘[)"><i data-icon="back"></i></button>
       <button class="navbtn" data-act="fwd" id="fwdBtn" title="Forward (⌘])"><i data-icon="forward"></i></button>
       <button class="navbtn" data-act="reload" id="reloadBtn" title="Reload (⌘R)"></button>
-      <button class="navbtn" data-act="external" id="extBtn" title="Open in browser"><i data-icon="external"></i></button>
     </div>
     <label class="urlbar"><span class="ustate" id="ustate"></span><input id="url" spellcheck="false" autocomplete="off"></label>
     <nav id="nav"></nav>
-    <div class="foot">
-      <div class="theme" id="theme">
-        <button data-theme="light" title="Light"><i data-icon="sun"></i></button>
-        <button data-theme="system" title="Match system"><i data-icon="monitor"></i></button>
-        <button data-theme="dark" title="Dark"><i data-icon="moon"></i></button>
-      </div>
-      <button class="bell" id="bell" data-act="updates" title="Updates"><i data-icon="update"></i></button>
-    </div>
+    <div class="foot" id="foot"></div>
   </aside>
 
+  <!-- Shown while the sidebar is hidden: a slim title strip (window drag + traffic lights) with the toggle. -->
+  <div id="strip"><button class="navbtn" data-act="sidebar" title="Show sidebar (⌘S)"><i data-icon="sidebar"></i></button></div>
   <main id="main">
     <div id="progress"></div>
     <div id="dragstrip"></div>
-    <div id="omni" class="hide"><input class="bigbar" id="omniIn" placeholder="Search Google or enter a web address" spellcheck="false" autocomplete="off"></div>
+    <div id="omni"><div class="obox"><input class="bigbar" id="omniIn" placeholder="Search Google or enter a web address" spellcheck="false" autocomplete="off"><div class="sugg" id="omniSug"></div></div></div>
     <div id="stage">
       <div id="credbar" class="frame float"></div>
       <div id="page"></div>
@@ -289,7 +340,7 @@
   <div id="ask" class="hide">
     <div class="dialog frame float"><div class="fpanel">
       <h2 id="askTitle"></h2>
-      <div class="muted" id="askMsg" style="white-space:pre-line"></div>
+      <div class="muted whitespace-pre-line" id="askMsg"></div>
       <div class="acts">
         <button class="btn outline" id="askNo">Cancel</button>
         <button class="btn danger" id="askYes">Remove</button>
@@ -303,7 +354,7 @@
       <label class="field" id="editSiteField" hidden><span>Website</span><div><input id="editSiteIn" placeholder="google.com" spellcheck="false"></div></label>
       <label class="field"><span>Username</span><div><input id="editUser" spellcheck="false"></div></label>
       <label class="field"><span>Password</span><div><input id="editPw" type="password" spellcheck="false"><button type="button" class="ibtn" id="editShow" title="Show password"><i data-icon="eye"></i></button></div></label>
-      <div class="hint" id="editHint" style="margin-top:8px"></div>
+      <div class="hint mt-2" id="editHint"></div>
       <div class="acts">
         <button type="button" class="btn outline" id="editNo">Cancel</button>
         <button class="btn primary">Save</button>
@@ -316,12 +367,22 @@
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-  const hostOf = url => new URL(url).hostname.replace(/^www\./, '');
-  const normUrl = raw => { raw = raw.trim(); return /^https?:\/\//i.test(raw) ? raw : 'https://' + raw; };
-  const isAddr = raw => /^[a-z]+:\/\//i.test(raw) || /^localhost(:\d+)?(\/|$)/.test(raw) || (/^[^\s]+\.[^\s]{2,}/.test(raw) && !/\s/.test(raw));
+  // Local dev servers (localhost:3000, 127.0.0.1:5173, myapp.local) run plain http, and the port tells them apart.
+  const isLocal = h => /^(localhost|127(\.\d+){3}|0\.0\.0\.0|\[::1\]|10(\.\d+){3}|192\.168(\.\d+){2}|.+\.(local|localhost|test))$/i.test(h);
+  const hostOf = url => { const u = new URL(url); return (isLocal(u.hostname) ? u.host : u.hostname).replace(/^www\./, ''); };
+  const normUrl = raw => { raw = raw.trim(); if (/^[a-z][a-z\d+.-]*:\/\//i.test(raw)) return raw; return (isLocal(raw.split(/[:/]/)[0]) ? 'http://' : 'https://') + raw; };
+  const isAddr = raw => /^[a-z]+:\/\//i.test(raw) || /^localhost(:\d+)?(\/|$)/i.test(raw) || /^[^\s/]+:\d+(\/|$)/.test(raw) || (/^[^\s]+\.[^\s]{2,}/.test(raw) && !/\s/.test(raw));
   // Hugeicons (free set), inlined by scripts/build-icons.mjs.
   const icon = (name, cls = '') => (ICONS[name] || '').replace('<svg', `<svg class="hi ${cls}"`);
   const isDefaultLabel = l => /^Account \d+$/.test(l);
+  // Redraw only when the markup changed: replacing rows under the cursor drops :hover for a frame (flicker).
+  const setHTML = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } };
+  // Reusable components (styles: "reusable components" in <style>).
+  const btn = (label, act, variant = 'outline', ic = '') => `<button class="btn ${variant}" data-act="${act}">${ic ? icon(ic) : ''}${label}</button>`;
+  const chip = (text, variant = '') => `<span class="chip ${variant}">${esc(text)}</span>`;
+  const themeSeg = () => `<div class="seg">${[['system', 'monitor', 'Match system'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']]
+    .map(([t, ic, title]) => `<button data-theme="${t}" class="${theme === t ? 'on' : ''}" title="${title}">${icon(ic)}</button>`).join('')}</div>`;
+  const GOOGLE_G = '<svg class="hi" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.6 12.2c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.6c2.1-1.9 3.3-4.7 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.7c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.8 14.2a6.6 6.6 0 0 1 0-4.4V7H2.1a11 11 0 0 0 0 10l3.7-2.8z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3 .6 4.2 1.6l3.1-3.1A11 11 0 0 0 2.1 7l3.7 2.8C6.7 7.3 9.1 5.4 12 5.4z"/></svg>';
 
   // Electron keeps this window's localStorage on disk, so it survives restarts.
   let accs = load('accounts', []);   // [{id, url, group, label, credId}]
@@ -358,8 +419,13 @@
   function fav(k, size) {
     const g = groups[k];
     const st = `width:${size}px;height:${size}px;font-size:${Math.round(size * .55)}px`;
-    if (!g?.icon) return `<span class="fav letter" style="${st}">${esc((g?.name || k)[0].toUpperCase())}</span>`;
-    return `<img class="fav" style="${st}" src="${esc(g.icon)}" alt="">`;
+    const src = g?.icon || icons[k];
+    if (!src) {
+      // Not a sidebar site (e.g. a password saved by hand): fetch its favicon once.
+      if (!g && k.includes('.') && !pendingIcons.has(k)) { pendingIcons.add(k); api.meta('https://' + k).then(m => { if (m.icon) { icons[k] = m.icon; save(); render(); } }); }
+      return `<span class="fav letter" style="${st}">${esc((g?.name || k)[0].toUpperCase())}</span>`;
+    }
+    return `<img class="fav" style="${st}" src="${esc(src)}" alt="">`;
   }
 
   // A login's icon comes from the website it is actually on (it may have moved to another site),
@@ -412,6 +478,12 @@
 
   /* ---------- rendering ---------- */
 
+  // Bottom of the sidebar: Loop updates (dot when a new version is out) | theme switcher.
+  function renderFoot() {
+    const dot = upd.state === 'available' || upd.state === 'downloading';
+    setHTML($('#foot'), `<button class="pill ${!cur && page === 'updates' ? 'on' : ''}" data-act="updates" title="${dot ? `Loop ${esc(upd.latest?.version)} is available` : 'Updates & what’s new'}"><span class="logo"><img src="build/icon.png" alt=""></span>Loop updates${dot ? '<span class="dot"></span>' : ''}</button>${themeSeg()}`);
+  }
+
   function renderNav() {
     let h = `
       <div class="item ${!cur && page === 'home' ? 'on' : ''}" data-act="home">${icon('home')}<span class="lbl">Home</span></div>
@@ -423,17 +495,20 @@
         ${fav(k, 18)}
         <span class="lbl">${esc(g.name)}</span><span class="count">${inGroup(k).length}</span>
         <button class="ibtn" data-act="addto" data-k="${esc(k)}" title="Add another login">${icon('plus')}</button></div>`;
-      if (open) for (const a of visibleAccs(k)) {
+      // Logins sit in a .kids wrapper that is always drawn, so expanding/collapsing can animate (see 'toggle').
+      h += `<div class="kids ${open ? 'open' : ''}" data-kids="${esc(k)}"><div>`;
+      for (const a of visibleAccs(k)) {
         h += `<div class="item acc ${a.id === cur ? 'on' : ''}" draggable="true" data-act="open" data-id="${a.id}" data-menu="acc" title="${esc(credOf(a)?.username || a.url)}">
           ${avatar(a)}<span class="lbl" data-label="${a.id}">${esc(a.label)}</span>
           ${views[a.id] ? '<span class="live" title="Loaded"></span>' : ''}<button class="ibtn" data-act="close" data-id="${a.id}" title="Close tab (⌘W) · password stays saved">${icon('x')}</button>
         </div>`;
       }
+      h += `</div></div>`;
     }
-    if (query && !visibleGroups().length) h += `<div class="item muted" style="cursor:default">No matches</div>`;
+    if (query && !visibleGroups().length) h += `<div class="item muted cursor-default">No matches</div>`;
     if (!cur && page === 'new') h += `<div class="item on">${icon('globe')}<span class="lbl">New Tab</span></div>`;
     h += `<div class="item faint" data-act="add">${icon('plus')}<span class="lbl">New tab</span></div>`;
-    $('#nav').innerHTML = h;
+    setHTML($('#nav'), h);
   }
 
   // Back/forward/reload + address bar live in the sidebar, like Arc.
@@ -443,7 +518,6 @@
     $('#fwdBtn').disabled = !st.fwd;
     const r = $('#reloadBtn');
     r.disabled = !a && page === 'new'; // Loop's own pages refresh too
-    $('#extBtn').disabled = !a;
     r.dataset.act = st.loading ? 'stop' : 'reload';
     r.title = st.loading ? 'Stop loading' : 'Reload (⌘R)';
     r.innerHTML = icon(st.loading ? 'x' : 'reload');
@@ -461,15 +535,15 @@
       h = `<div class="fhead">${icon('warn')}<span class="ftitle">Google blocks sign-in here</span>
           <button class="navbtn" data-act="unblock" title="Close">${icon('x')}</button></div>
         <div class="fpanel"><div class="muted">Google doesn’t allow its sign-in inside apps like this. Open ${esc(siteName(site))} in your browser, or use email sign-in here.</div>
-          <div class="acts"><button class="btn outline" data-act="savegoogle">Save Google login</button>
-          <button class="btn primary" data-act="openblocked">${icon('external')}Open in browser</button></div></div>`;
+          <div class="acts">${btn('Save Google login', 'savegoogle')}
+          ${btn('Open in browser', 'openblocked', 'primary', 'external')}</div></div>`;
     } else if (a && prompt?.accId === a.id) {
       const upd = prompt.status === 'update';
       h = `<div class="fhead">${icon('asterisk')}<span class="ftitle">${upd ? 'Update saved password?' : 'Save password?'}</span>
           <button class="navbtn" data-act="prompt-no" title="Not now">${icon('x')}</button></div>
         <div class="fpanel"><div class="lt"><div class="t">${esc(prompt.username || 'this login')}</div><div class="s">${esc(siteName(prompt.group))}</div></div>
-          <div class="acts"><button class="btn outline" data-act="prompt-no">Not now</button>
-          <button class="btn primary" data-act="prompt-yes">${upd ? 'Update' : 'Save'}</button></div></div>`;
+          <div class="acts">${btn('Not now', 'prompt-no')}
+          ${btn(upd ? 'Update' : 'Save', 'prompt-yes', 'primary')}</div></div>`;
     } else if (a && forms[a.id] && credsFor(credGroupFor(a)).length && !dismissed[a.id]) {
       const g = credGroupFor(a);
       h = `<div class="fhead">${icon('asterisk')}<span class="ftitle">Sign in to ${esc(siteName(g))}</span>
@@ -485,10 +559,10 @@
 
   function renderHome() {
     const keys = visibleGroups();
-    const addBtn = `<button class="btn outline" data-act="add">${icon('plus')}Add website</button>`;
+    const addBtn = btn('Add website', 'add', 'outline', 'plus');
     if (!Object.keys(groups).length) {
-      return `<div class="wrap"><div class="frame"><div class="fhead"><span class="ftitle">Your sites</span></div><div class="fpanel">
-        ${emptyBox('Add your first website', 'Every login gets its own private session — add the same site as many times as you like.', addBtn)}</div></div></div>`;
+      return `<div><div class="phead"><h1>Your sites</h1></div><div class="wrap"><div class="frame"><div class="fhead"><span class="ftitle">Your sites</span></div><div class="fpanel">
+        ${emptyBox('Add your first website', 'Every login gets its own private session — add the same site as many times as you like.', addBtn)}</div></div></div></div>`;
     }
     // Each site is a Frame: name + actions on the tray, logins in a flush panel, counts in the footer.
     const cards = keys.map(k => {
@@ -498,17 +572,17 @@
         return `<button class="lrow" data-act="open" data-id="${a.id}" data-menu="acc">${avatar(a, 'lg')}
           <div class="lt"><div class="t">${esc(a.label)}</div>
           <div class="s">${c ? icon('asterisk') + esc(c.username) : 'No saved password'}</div></div>
-          ${views[a.id] ? '<span class="status">Open</span>' : ''}${icon('chevron', 'chevr')}</button>`;
+          ${views[a.id] ? chip('Open', 'success') : ''}${icon('chevron', 'chevr')}</button>`;
       }).join('');
       return `<div class="frame">
         <div class="fhead" data-menu="group" data-k="${esc(k)}">${fav(k, 30)}
-          <div class="lt"><div class="ftitle" data-rename-grp="${esc(k)}" title="Double-click to rename">${esc(g.name)}</div><div class="host">${esc(k)}</div></div>
+          <div class="lt"><div class="ftitle" data-rename-grp="${esc(k)}" title="Triple-click to rename">${esc(g.name)}</div><div class="host">${esc(k)}</div></div>
           <button class="ibtn" data-act="addto" data-k="${esc(k)}" title="Add another login">${icon('plus')}</button>
           <button class="ibtn" data-act="gmenu" data-k="${esc(k)}" title="More">${icon('more')}</button></div>
         <div class="fpanel flush">${rows}</div>
         <div class="ffoot"><span>${plural(n, 'login')}</span><span>${saved} saved</span></div></div>`;
     }).join('');
-    return `<div class="phead"><h1>Your sites</h1><p class="desc">${plural(Object.keys(groups).length, 'site')} · ${plural(accs.length, 'login')} · ${plural(creds.length, 'saved password')}</p></div>
+    return `<div class="phead split"><div><h1>Your sites</h1><p class="desc">${plural(Object.keys(groups).length, 'site')} · ${plural(accs.length, 'login')} · ${plural(creds.length, 'saved password')}</p></div></div>
       <div class="grid">${cards}${query ? '' : `<div class="frame"><div class="fhead"><span class="ftitle">New site</span></div><div class="fpanel">
         ${emptyBox('Add another website', 'Paste any address. Add the same site again for every extra login.', addBtn)}</div></div>`}</div>
       ${query && !keys.length ? '<p class="muted">No sites match your search.</p>' : ''}`;
@@ -527,26 +601,19 @@
           <button class="ibtn" data-act="delcred" data-cred="${c.id}" title="Delete">${icon('trash')}</button>
         </div></div>`).join('');
     return `<div class="phead"><h1>Passwords</h1><p class="desc">Saved automatically when you sign in. Encrypted on this computer.</p></div>
-      <div class="pwgrid"><div class="frame"><div class="fhead"><span class="ftitle">Saved passwords</span><button class="btn outline" data-act="addcred">${icon('plus')}Add password</button></div>
-      ${creds.length ? `<div class="fpanel flush"><div class="trow head"><div>Site</div><div>Username</div><div>Password</div><div style="width:120px"></div></div>${rows}</div>`
+      <div class="pwgrid"><div class="frame"><div class="fhead"><span class="ftitle">Saved passwords</span>${btn('Add password', 'addcred', 'outline', 'plus')}</div>
+      ${creds.length ? `<div class="fpanel flush"><div class="trow head"><div>Site</div><div>Username</div><div>Password</div><div class="w-30"></div></div>${rows}</div>`
         : `<div class="fpanel">${emptyBox('No saved passwords yet', 'Sign in to any site and choose “Save password”.')}</div>`}
       <div class="ffoot"><span>Encrypted on this computer</span><span>${list.length} total</span></div></div>
       <div class="frame"><div class="fhead"><span class="ftitle">Google accounts</span></div>
       ${gAccounts.length ? `<div class="fpanel flush">${gAccounts.map(g => `<div class="lrow">
-          ${g.photo ? `<img class="fav" src="${esc(g.photo)}" style="width:28px;height:28px;border-radius:50%;padding:0" alt="">` : `<span class="fav letter" style="width:28px;height:28px;border-radius:50%;font-size:14px">${esc((g.name || g.email)[0].toUpperCase())}</span>`}
+          ${g.photo ? `<img class="fav size-7 rounded-full p-0" src="${esc(g.photo)}" alt="">` : `<span class="fav letter" style="width:28px;height:28px;border-radius:50%;font-size:14px">${esc((g.name || g.email)[0].toUpperCase())}</span>`}
           <div class="lt"><div class="t">${esc(g.name || g.email)}</div><div class="s">${esc(g.email)}</div></div></div>`).join('')}</div>`
         : `<div class="fpanel">${emptyBox('No Google accounts signed in', 'Sign into Google in any login and it shows up here — and in every login’s Google account picker.')}</div>`}
       <div class="ffoot"><span>Shared by all logins</span><span>${gAccounts.length} total</span></div></div></div>`;
   }
 
   /* ---------- updates ---------- */
-
-  function renderUpdNav() {
-    const b = $('#bell'), dot = upd.state === 'available' || upd.state === 'downloading';
-    b.classList.toggle('on', !cur && page === 'updates');
-    b.title = dot ? `Loop ${upd.latest?.version} is available` : 'Updates';
-    if (dot !== !!b.querySelector('.updot')) b.innerHTML = icon('update') + (dot ? '<span class="updot"></span>' : '');
-  }
 
   // Release notes are short Markdown written by scripts/release-notes.mjs: "### New" headings + "- item" bullets.
   function notesHtml(md) {
@@ -564,41 +631,131 @@
 
   function renderUpdates() {
     const { state, latest, current, packaged } = upd;
-    const btn = (act, label, cls = 'outline') => `<button class="btn ${cls}" data-act="${act}">${label}</button>`;
     const safe = 'Your logins, passwords and tabs stay exactly as they are.';
     let t, sub, action = '', extra = '';
     if (!packaged) { t = 'Development build'; sub = 'Updates install in the downloaded app (DMG / EXE).'; }
-    else if (state === 'available') { t = `Loop ${esc(latest.version)} is ready to install`; sub = `One click — Loop restarts by itself. ${safe}`; action = btn('upd-install', 'Update now', 'primary'); }
+    else if (state === 'available') { t = `Loop ${esc(latest.version)} is ready to install`; sub = `One click — Loop restarts by itself. ${safe}`; action = btn('Update now', 'upd-install', 'primary'); }
     else if (state === 'downloading') { t = `Downloading Loop ${esc(latest.version)}… ${upd.progress || 0}%`; sub = safe; extra = `<div class="bar"><div style="width:${upd.progress || 0}%"></div></div>`; }
     else if (state === 'installing') { t = 'Installing…'; sub = 'Loop will close and reopen in a moment.'; }
     else if (state === 'checking') { t = 'Checking for updates…'; sub = `You have version ${esc(current)}.`; }
-    else if (state === 'error') { t = 'Couldn’t check for updates'; sub = 'Check your internet connection.'; action = btn('upd-check', 'Try again'); }
-    else { t = justUpdated ? `Updated to Loop ${esc(current)}` : 'Loop is up to date'; sub = justUpdated ? 'All done — see what’s new below.' : `You have the latest version, ${esc(current)}.`; action = btn('upd-check', icon('reload') + 'Check again'); }
+    else if (state === 'error') { t = 'Couldn’t check for updates'; sub = 'Check your internet connection.'; action = btn('Try again', 'upd-check'); }
+    else { t = justUpdated ? `Updated to Loop ${esc(current)}` : 'Loop is up to date'; sub = justUpdated ? 'All done — see what’s new below.' : `You have the latest version, ${esc(current)}.`; action = btn('Check again', 'upd-check', 'outline', 'reload'); }
     if (upd.error) extra += `<div class="err">${esc(upd.error)}</div>`;
     const month = d => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
     const rels = upd.releases.map(r => `<div class="rel"><div class="rh"><b>Loop ${esc(r.version)}</b>
-        ${r.version === current ? '<span class="tag now">Installed</span>' : ''}${packaged && r === latest && verGt(r.version, current) ? '<span class="tag new">New</span>' : ''}
+        ${r.version === current ? chip('Installed', 'success') : ''}${packaged && r === latest && verGt(r.version, current) ? chip('New', 'info') : ''}
         <span class="host">${month(r.date)}</span></div>${notesHtml(r.notes)}</div>`).join('');
-    return `<div><div class="phead"><h1>Updates</h1><p class="desc">New features and fixes for Loop · version ${esc(current)}</p></div>
-      <div class="frame"><div class="fpanel"><div class="upd"><span class="tile">${icon(state === 'uptodate' ? 'check' : 'update')}</span>
+    const ok = state === 'uptodate' || !packaged;
+    return `<div><div class="phead"><h1>Loop updates</h1><p class="desc">New features and fixes for Loop · version ${esc(current)}</p></div>
+      <div class="updgrid"><div class="frame"><div class="fhead"><span class="ftitle">Status</span></div><div class="fpanel"><div class="upd"><span class="icon-circle ${ok ? 'success' : ''}">${icon(ok ? 'check' : 'update')}</span>
         <div class="lt"><div class="t">${t}</div><div class="s">${sub}</div>${extra}</div>${action}</div></div></div>
-      <div class="frame" style="margin-top:12px"><div class="fhead"><span class="ftitle">Changelog</span></div>
+      <div class="frame"><div class="fhead"><span class="ftitle">Changelog</span></div>
         <div class="fpanel flush">${rels || `<div class="rel">${state === 'checking' ? 'Loading…' : 'No releases yet.'}</div>`}</div>
-        <div class="ffoot"><span>From GitHub releases</span><span>${upd.releases.length} ${upd.releases.length === 1 ? 'release' : 'releases'}</span></div></div></div>`;
+        <div class="ffoot"><span>From GitHub releases</span><span>${upd.releases.length} ${upd.releases.length === 1 ? 'release' : 'releases'}</span></div></div></div></div>`;
   }
   const verGt = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 
   function onUpdate(u) {
     upd = u;
     if (!cur && page === 'updates') $('#page').innerHTML = renderUpdates();
-    renderUpdNav();
+    if (!drag && !editing) renderNav();
+    renderFoot();
   }
 
-  const renderNewTab = () => `<div class="newtab"><input class="bigbar" id="newUrl" placeholder="Search Google or enter a web address" spellcheck="false" autocomplete="off"><div class="hint" id="hint"></div></div>`;
+  const renderNewTab = () => `<div class="newtab"><div class="obox"><input class="bigbar" id="newUrl" placeholder="Search Google or enter a web address" spellcheck="false" autocomplete="off"><div class="sugg" id="newSug"></div></div><div class="hint" id="hint"></div></div>`;
+
+  /* ---------- address-bar suggestions ---------- */
+
+  // Pages visited in any login, for suggestions: [{u, t, n, ts}], most recent first (kept on this computer only).
+  let hist = load('history', []);
+  let histTimer;
+  function remember(url, title) {
+    if (!/^https?:/.test(url) || /^https:\/\/www\.google\.[^/]+\/search/.test(url)) return; // Google results: the suggestions cover those
+    const u = url.replace(/#.*$/, ''), i = hist.findIndex(h => h.u === u), h = i >= 0 ? hist.splice(i, 1)[0] : { u, n: 0 };
+    if (title) h.t = title; else h.n++;
+    h.ts = Date.now();
+    hist.unshift(h); hist.length = Math.min(hist.length, 400);
+    clearTimeout(histTimer); histTimer = setTimeout(() => localStorage.setItem('history', JSON.stringify(hist)), 1000);
+  }
+
+  const bare = u => u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+  function hostIcon(url) {
+    const h = safeHost(url), d = icons[h] || groups[h]?.icon;
+    return d ? `<img class="fav size-4" src="${esc(d)}" alt="">` : icon('globe');
+  }
+  function localSuggestions(q) {
+    const l = q.toLowerCase(), has = (...xs) => xs.some(x => String(x ?? '').toLowerCase().includes(l));
+    const typed = isAddr(q) ? { kind: 'go', raw: q, ico: hostIcon(normUrl(q)), main: bare(normUrl(q)), sub: 'Open' } : { kind: 'go', raw: q, ico: GOOGLE_G, main: q, sub: 'Google Search' };
+    const logins = accs.filter(a => has(a.label, credOf(a)?.username, groups[a.group]?.name, a.group)).slice(0, 3)
+      .map(a => ({ kind: 'login', id: a.id, ico: avatar(a), main: `${groups[a.group]?.name || a.group} · ${a.label}`, sub: credOf(a)?.username || 'Open login' }));
+    const pages = hist.filter(h => has(bare(h.u), h.t) && bare(h.u) !== typed.main).sort((a, b) => b.n - a.n || b.ts - a.ts).slice(0, 4)
+      .map(h => ({ kind: 'url', url: h.u, ico: hostIcon(h.u), main: bare(h.u), sub: h.t || '' }));
+    return [typed, ...logins, ...pages];
+  }
+
+  // One dropdown at a time: the ⌘L bar or the new-tab bar.
+  const sug = { items: [], sel: 0, seq: 0, timer: 0 };
+  const sugBox = input => input.parentElement.querySelector('.sugg');
+  function drawSug(input) {
+    const box = sugBox(input);
+    box.innerHTML = sug.items.map((it, i) => `<div class="sg ${i === sug.sel ? 'on' : ''}" data-sg="${i}">${it.ico}<span class="sm">${esc(it.main)}</span>${it.sub ? `<span class="ss">${esc(it.sub)}</span>` : ''}</div>`).join('');
+    box.classList.toggle('show', sug.items.length > 0);
+  }
+  function updateSug(input) {
+    const q = input.value.trim(), my = ++sug.seq;
+    sug.items = q ? localSuggestions(q) : []; sug.sel = 0; drawSug(input);
+    clearTimeout(sug.timer);
+    if (!q || isAddr(q)) return;
+    sug.timer = setTimeout(async () => {
+      const g = await api.suggest(q);
+      if (my !== sug.seq) return; // typed on since
+      const seen = new Set(sug.items.filter(i => i.kind === 'go').map(i => i.raw.toLowerCase()));
+      sug.items = [...sug.items, ...g.filter(s => !seen.has(s.toLowerCase())).map(s => ({ kind: 'go', raw: s, ico: GOOGLE_G, main: s, sub: '' }))].slice(0, 11);
+      drawSug(input);
+    }, 120);
+  }
+  function hideSug(input) { sug.items = []; sug.seq++; clearTimeout(sug.timer); const b = input && sugBox(input); if (b) b.classList.remove('show'); }
+
+  // A visited page opens in the login already on that site (or the open one); anything typed goes through go().
+  function openUrl(url) {
+    const v = views[cur];
+    if (v) { v.loadURL(url).catch(() => {}); return v.focus(); }
+    const a = inGroup(hostOf(url))[0];
+    if (!a) return addSite(url);
+    if (views[a.id]) views[a.id].loadURL(url).catch(() => {}); else a.lastUrl = url;
+    openView(a.id);
+  }
+  function pickSug(input, it) {
+    const raw = input.value;
+    hideSug(input);
+    if (input.id === 'omniIn') closeOmni();
+    if (!it) return go(raw);
+    if (it.kind === 'login') openView(it.id);
+    else if (it.kind === 'url') openUrl(it.url);
+    else go(it.raw);
+  }
+  const sugInput = t => t && (t.id === 'omniIn' || t.id === 'newUrl') ? t : null;
+  document.addEventListener('input', e => { const i = sugInput(e.target); if (i) updateSug(i); });
+  document.addEventListener('keydown', e => {
+    const i = sugInput(e.target); if (!i) return;
+    const n = sug.items.length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!n) return; e.preventDefault(); sug.sel = (sug.sel + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; drawSug(i); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (i.value.trim()) pickSug(i, sug.items[sug.sel]); }
+    else if (e.key === 'Escape') { if (n) { hideSug(i); if (i.id === 'newUrl') return; } if (i.id === 'omniIn') closeOmni(); }
+  }, true);
+  // mousedown would blur the input (closing the ⌘L bar) before the click lands.
+  document.addEventListener('mousedown', e => { if (e.target.closest('.sugg')) e.preventDefault(); });
+  document.addEventListener('click', e => {
+    const row = e.target.closest('[data-sg]'); if (!row) return;
+    const input = row.closest('.obox').querySelector('input');
+    pickSug(input, sug.items[+row.dataset.sg]);
+  });
+  document.addEventListener('focusout', e => { const i = sugInput(e.target); if (i && i.id === 'newUrl') hideSug(i); });
 
   function render() {
     if (editing) return;
     if (!drag) renderNav(); // redrawing mid-drag would destroy the row being dragged
+    renderFoot();
     renderBar();
     renderCredBar();
     for (const id in views) views[id].classList.toggle('hide', id !== cur);
@@ -607,8 +764,6 @@
     $('#dragstrip').hidden = !!cur;
     // The new-tab page is left alone once drawn, so background re-renders don't wipe what's typed.
     if (!cur && !(page === 'new' && $('#newUrl'))) $('#page').innerHTML = page === 'home' ? renderHome() : page === 'new' ? renderNewTab() : page === 'updates' ? renderUpdates() : renderPasswords();
-    renderUpdNav();
-    document.querySelectorAll('#theme button').forEach(b => b.classList.toggle('on', b.dataset.theme === theme));
   }
 
   /* ---------- accounts & views ---------- */
@@ -633,7 +788,9 @@
         // Each login shows the icon of the exact page it is on (Docs vs Sheets share a host but not an icon).
         if (a.favicon?.d !== d || a.favicon?.host !== host) { a.favicon = { host, d }; save(); render(); }
       });
+      w.addEventListener('page-title-updated', e => remember(w.getURL(), e.title));
       w.addEventListener('did-navigate', e => {
+        remember(e.url);
         filled[id] = false;
         // Google refuses sign-in inside embedded browsers; offer the browser and saving the Google login instead.
         if (/^https:\/\/accounts\.google\.com\/v3\/signin\/rejected/.test(e.url)) {
@@ -703,7 +860,7 @@
   function addSite(raw) {
     const url = normUrl(raw);
     let k;
-    try { k = hostOf(url); if (!k.includes('.')) throw 0; } catch { if ($('#hint')) $('#hint').textContent = 'That doesn’t look like a website address.'; return false; }
+    try { k = hostOf(url); if (!k.includes('.') && !isLocal(new URL(url).hostname)) throw 0; } catch { if ($('#hint')) $('#hint').textContent = 'That doesn’t look like a website address.'; return false; }
     if (!groups[k]) { groups[k] = { name: k, url }; fetchMeta(k); }
     addAccount(k);
     return true;
@@ -805,6 +962,7 @@
       editing = false;
       document.removeEventListener('mousedown', outside, true);
       if (commit && inp.value.trim()) { obj[field] = inp.value.trim(); save(); }
+      $('#nav')._h = null; // the input replaced a row by hand: force a redraw
       render();
     }
     inp.onclick = inp.ondblclick = e => e.stopPropagation();
@@ -821,8 +979,9 @@
 
   async function accMenu(id) {
     const open = !!views[id];
-    const choice = await api.menu([{ id: 'open', label: 'Open' }, ...(open ? [{ id: 'close', label: 'Close' }] : []), { id: 'rename', label: 'Rename…' }, '-', { id: 'remove', label: 'Remove login…' }]);
+    const choice = await api.menu([{ id: 'open', label: 'Open' }, ...(open ? [{ id: 'close', label: 'Close' }] : []), { id: 'ext', label: 'Open in browser' }, { id: 'rename', label: 'Rename…' }, '-', { id: 'remove', label: 'Remove login…' }]);
     if (choice === 'open') openView(id);
+    if (choice === 'ext') api.openExternal(nav[id]?.url || accs.find(a => a.id === id).url);
     if (choice === 'close') closeView(id);
     if (choice === 'rename') { if (!document.querySelector(`#nav [data-label="${id}"]`)) { const a = accs.find(a => a.id === id); groups[accs.find(a => a.id === id).group].collapsed = false; query = ''; render(); } rename('acc', id); }
     if (choice === 'remove') removeAccount(id);
@@ -889,7 +1048,7 @@
     }
     save();
   });
-  $('#nav').addEventListener('dragend', () => { drag = null; clearDrop(); render(); });
+  $('#nav').addEventListener('dragend', () => { drag = null; clearDrop(); $('#nav')._h = null; render(); }); // rows were changed by hand: force a redraw
 
   /* ---------- browser commands (menu shortcuts from main.js) ---------- */
 
@@ -905,17 +1064,24 @@
     if (!ids.length) return;
     openView(ids[(ids.indexOf(cur) + d + ids.length) % ids.length]);
   }
+  async function focusBar(el) {
+    if (!el) return;
+    await api.focusHost(); // a site (webview) holding focus would otherwise keep the keyboard
+    el.focus(); el.select();
+  }
   function focusUrl() { $('#url').focus(); $('#url').select(); }
   // ⌘L: a floating address bar over the page (the new-tab page already is one).
   function openOmni() {
-    if (!cur && page === 'new') return $('#newUrl')?.focus();
+    if (!cur && page === 'new') return focusBar($('#newUrl'));
     $('#omniIn').value = cur ? nav[cur]?.url || '' : '';
-    $('#omni').classList.remove('hide');
-    $('#omniIn').focus(); $('#omniIn').select();
+    hideSug($('#omniIn'));
+    $('#omni').classList.add('open');
+    focusBar($('#omniIn'));
   }
   function closeOmni() {
-    if ($('#omni').classList.contains('hide')) return;
-    $('#omni').classList.add('hide');
+    if (!$('#omni').classList.contains('open')) return;
+    $('#omni').classList.remove('open');
+    hideSug($('#omniIn'));
     views[cur]?.focus();
   }
   function openFind() {
@@ -938,7 +1104,7 @@
   const commands = {
     newtab() {
       cur = null; page = 'new'; render();
-      $('#newUrl').value = ''; $('#hint').textContent = ''; $('#newUrl').focus();
+      $('#newUrl').value = ''; $('#hint').textContent = ''; focusBar($('#newUrl'));
     },
     close() {
       if (!cur) return;
@@ -950,6 +1116,7 @@
     search: focusUrl,
     find: openFind,
     home() { cur = null; page = 'home'; render(); },
+    sidebar() { const off = document.body.classList.toggle('side-off'); localStorage.setItem('sideOff', JSON.stringify(off)); },
     updates() { cur = null; page = 'updates'; render(); },
     back: () => views[cur]?.canGoBack() && views[cur].goBack(),
     fwd: () => views[cur]?.canGoForward() && views[cur].goForward(),
@@ -972,12 +1139,6 @@
     let k = ''; try { k = hostOf(normUrl(e.target.value)); } catch {}
     const n = groups[k] ? inGroup(k).length : 0;
     $('#hint').textContent = n ? `You have ${n} login${n > 1 ? 's' : ''} for ${groups[k].name} — this adds another.` : '';
-  });
-  document.addEventListener('keydown', e => {
-    if (e.target.id !== 'newUrl' || e.key !== 'Enter') return;
-    const raw = e.target.value.trim();
-    if (!raw) return;
-    go(raw);
   });
 
   $('#findIn').oninput = e => {
@@ -1002,11 +1163,17 @@
         api.googleAccounts().then(l => { gAccounts = l; if (!cur && page === 'passwords') render(); });
         break;
       case 'add': commands.newtab(); break;
+      case 'sidebar': commands.sidebar(); break;
       case 'updates': commands.updates(); if (upd.state !== 'available') api.updateCheck(); break;
       case 'upd-check': api.updateCheck(); break;
       case 'upd-install': api.updateInstall(); break;
       case 'findclose': closeFind(); break;
-      case 'toggle': groups[k].collapsed = !groups[k].collapsed; save(); render(); break;
+      case 'toggle': {
+        groups[k].collapsed = !groups[k].collapsed; save();
+        document.querySelector(`[data-kids="${CSS.escape(k)}"]`)?.classList.toggle('open', !groups[k].collapsed);
+        setTimeout(render, 240); // after the slide
+        break;
+      }
       case 'addto': addAccount(k); break;
       case 'open': openView(id); break;
       case 'close': closeTab(id); break;
@@ -1048,19 +1215,20 @@
     e.preventDefault();
     t.dataset.menu === 'acc' ? accMenu(t.dataset.id) : groupMenu(t.dataset.k);
   });
-  // Double-click to rename. The first click re-draws the sidebar, so the browser never fires
-  // 'dblclick' (the two clicks hit different elements) – use the click count instead.
+  // Triple-click to rename. Clicks re-draw the sidebar, so the browser's own multi-click events never fire
+  // (each click hits a new element) – use the click count instead.
   document.addEventListener('click', e => {
-    if (e.detail !== 2) return;
+    if (e.detail !== 3) return;
     const direct = e.target.closest('[data-rename-acc], [data-rename-grp]');
     const t = e.target.closest('#nav [data-menu]');
     if (!direct && !t) return;
     e.stopImmediatePropagation();
     if (direct) return direct.dataset.renameAcc ? rename('acc', direct.dataset.renameAcc, direct) : rename('group', direct.dataset.renameGrp, direct);
     if (t.dataset.menu === 'acc') return rename('acc', t.dataset.id);
-    groups[t.dataset.k].collapsed = !groups[t.dataset.k].collapsed; // undo the first click's fold
-    render();
-    rename('group', t.dataset.k);
+    const k = t.dataset.k; // the main click handler (registered earlier) already folded on this third click: undo it
+    groups[k].collapsed = !groups[k].collapsed; save();
+    document.querySelector(`[data-kids="${CSS.escape(k)}"]`)?.classList.toggle('open', !groups[k].collapsed);
+    rename('group', k);
   }, true);
 
   document.addEventListener('keydown', e => {
@@ -1069,14 +1237,14 @@
     else if (!$('#edit').classList.contains('hide')) $('#editNo').click();
   });
 
-  $('#theme').onclick = e => {
-    const b = e.target.closest('[data-theme]');
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.seg [data-theme]');
     if (!b) return;
     theme = b.dataset.theme;
     localStorage.setItem('theme', JSON.stringify(theme));
     api.theme(theme);
     render();
-  };
+  });
 
   /* ---------- edit a saved password ---------- */
 
@@ -1163,10 +1331,6 @@
     }
     if (e.key === 'Enter') { u.blur(); go(u.value); }
   };
-  $('#omniIn').onkeydown = e => {
-    if (e.key === 'Escape') closeOmni();
-    if (e.key === 'Enter') { const raw = e.target.value; closeOmni(); go(raw); }
-  };
   $('#omniIn').onblur = closeOmni;
 
   // On a site: open the address there, or Google the words. No site open: add the address as a new login, or Google it.
@@ -1180,6 +1344,7 @@
 
   (async () => {
     document.body.classList.toggle('win', api.platform !== 'darwin');
+    document.body.classList.toggle('side-off', load('sideOff', false));
     api.theme(theme);
     wvPreload = (await api.paths()).webviewPreload;
     await refreshCreds();

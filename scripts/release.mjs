@@ -2,7 +2,7 @@
 //   npm run release -- "feat: add update page"          commit everything with that message, bump patch, publish
 //   npm run release -- minor "feat: big new thing"       same, bump minor (patch | minor | major)
 //   npm run release                                      nothing to commit: just bump patch and publish
-// It bumps the version, tags it, and pushes. GitHub Actions then builds the DMG + EXE, writes the release
+// It bumps the version, tags it, and pushes. (A plain `git push` to main also releases: CI bumps patch.) GitHub Actions then builds the DMG + EXE, writes the release
 // notes from your commit messages, and installed apps show the update (with a dot) within 4 hours or on next launch.
 import { execFileSync } from 'child_process';
 

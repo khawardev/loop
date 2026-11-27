@@ -30,6 +30,12 @@ const CHROME_FULL = process.versions.chrome, CHROME_MAJOR = CHROME_FULL.split('.
 app.userAgentFallback = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_MAJOR}.0.0.0 Safari/537.36`;
 const BRANDS = `"Google Chrome";v="${CHROME_MAJOR}", "Chromium";v="${CHROME_MAJOR}", "Not=A?Brand";v="24"`;
 const FULL_BRANDS = `"Google Chrome";v="${CHROME_FULL}", "Chromium";v="${CHROME_FULL}", "Not=A?Brand";v="24.0.0.0"`;
+// Google sign-in refuses embedded Chromium ("This browser or app may not be secure") but accepts Firefox, so on
+// accounts.google.com only we present as Firefox: no Chrome client hints, Firefox user agent (page side: webview-preload.js).
+const FIREFOX_UA = process.platform === 'win32'
+  ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0'
+  : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0';
+const isGoogleSignin = url => { try { return new URL(url).hostname === 'accounts.google.com'; } catch { return false; } };
 const branded = new WeakSet();
 function chromeIdentity(ses) {
   if (branded.has(ses) || ses === session.defaultSession) return;
@@ -38,6 +44,11 @@ function chromeIdentity(ses) {
   // Request-side brand hints; the page-side navigator.userAgentData is matched in webview-preload.js.
   ses.webRequest.onBeforeSendHeaders((d, cb) => {
     const h = d.requestHeaders;
+    if (isGoogleSignin(d.url)) {
+      for (const k in h) if (/^sec-ch-ua/i.test(k)) delete h[k];
+      h['User-Agent'] = FIREFOX_UA;
+      return cb({ requestHeaders: h });
+    }
     for (const k in h) {
       if (/^sec-ch-ua$/i.test(k)) h[k] = BRANDS;
       else if (/^sec-ch-ua-full-version-list$/i.test(k)) h[k] = FULL_BRANDS;
@@ -198,6 +209,14 @@ ipcMain.handle('google:accounts', () => new Promise(resolve => {
 /* ---------- misc ---------- */
 
 // "Open in browser": only web addresses, never file:// or app links handed over by a page.
+// Google search suggestions for the address bar (the API sends no CORS headers, so the page can't call it).
+ipcMain.handle('suggest', async (_, q) => {
+  try {
+    const r = await net.fetch(`https://suggestqueries.google.com/complete/search?client=firefox&q=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(3000) });
+    return (await r.json())[1].slice(0, 6);
+  } catch { return []; }
+});
+ipcMain.handle('focus-host', e => e.sender.focus());
 ipcMain.handle('open-external', (_, url) => { if (/^https?:\/\//i.test(url)) return shell.openExternal(url); });
 
 ipcMain.handle('clear', (_, id) => session.fromPartition('persist:' + id).clearStorageData());
@@ -261,6 +280,7 @@ function buildMenu(win) {
     ] },
     { role: 'editMenu' },
     { label: 'View', submenu: [
+      cmd('Toggle Sidebar', 'CmdOrCtrl+S', 'sidebar'),
       cmd('Find…', 'CmdOrCtrl+F', 'find'),
       { type: 'separator' },
       cmd('Reload', 'CmdOrCtrl+R', 'reload'),
