@@ -1,0 +1,49 @@
+{
+  "name": "loop",
+  "productName": "Loop",
+  "version": "1.0.0",
+  "description": "Every login in its own tab.",
+  "author": "Loop",
+  "repository": "github:khawardev/loop",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "icons": "node scripts/build-icons.mjs",
+    "build": "npm run icons && electron-builder --mac dir --arm64 --publish never",
+    "dist:mac": "npm run icons && electron-builder --mac --universal --publish never",
+    "dist:win": "npm run icons && electron-builder --win --x64 --publish never",
+    "release": "npm run icons && electron-builder --publish always"
+  },
+  "build": {
+    "appId": "app.loop.desktop",
+    "productName": "Loop",
+    "directories": { "output": "release" },
+    "files": ["main.js", "preload.js", "webview-preload.js", "index.html", "icons.js", "build/icon.png", "package.json"],
+    "publish": [{ "provider": "github", "releaseType": "release" }],
+    "mac": {
+      "target": ["dmg", "zip"],
+      "icon": "build/icon.icns",
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "dmg": { "title": "Loop" },
+    "win": {
+      "target": ["nsis"],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "artifactName": "Loop-Setup-${version}.${ext}",
+      "shortcutName": "Loop"
+    }
+  },
+  "devDependencies": {
+    "@hugeicons/core-free-icons": "^4.4.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}

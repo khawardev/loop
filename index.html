@@ -1,0 +1,1097 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Loop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300..800&display=swap">
+<script src="icons.js"></script>
+<style>
+  /* Inset Frame design system (vibrant.design/): grey tray, white panel inset 4px, ring not border, ink primary. */
+  :root {
+    --tray: #f2f2f0; --panel: #fff; --hover: #fafaf9; --ink: #111; --ink-strong: #111; --subtle: #6f6f6b; --faint: #a3a39e;
+    --ring: rgba(0,0,0,.09); --divider: #e7e7e3; --primary: #111; --primary-fg: #fff; --chip-hover: rgba(0,0,0,.045);
+    --success: #15803d; --danger: #dc2626;
+    --shadow-panel: 0 1px 2px 0 rgba(0,0,0,.06), 0 0 0 1px rgba(0,0,0,.09);
+    --shadow-primary: 0 1px 2px 0 rgba(0,0,0,.2);
+    --shadow-frame: 0 0 0 1px rgba(0,0,0,.06), 0 16px 48px rgba(0,0,0,.14);
+    --r-frame: 16px; --r-panel: 12px; --r-control: 10px; --r-chip: 6px; --pad: 4px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --tray: #1c1c1c; --panel: #242424; --hover: #2a2a2a; --ink: #ededed; --ink-strong: #fafafa; --subtle: #8f8f8f; --faint: #6b6b6b;
+      --ring: rgba(255,255,255,.09); --divider: #2a2a2a; --primary: #fafafa; --primary-fg: #111; --chip-hover: rgba(255,255,255,.05);
+      --success: #4ade80; --danger: #f05252;
+      --shadow-panel: 0 1px 2px 0 rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.09);
+      --shadow-primary: 0 1px 2px 0 rgba(0,0,0,.5);
+      --shadow-frame: 0 0 0 1px rgba(255,255,255,.07), 0 16px 48px rgba(0,0,0,.5);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; font: 14px/20px 'Inter', -apple-system, sans-serif; letter-spacing: -.006em; background: var(--tray); color: var(--ink); user-select: none; -webkit-font-smoothing: antialiased; }
+  button, input, kbd, textarea, select { font-family: inherit; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  input { font: inherit; color: var(--ink); }
+  svg.hi { width: 16px; height: 16px; flex: none; }
+  .muted { color: var(--subtle); }
+
+  /* ---------- sidebar: lives on the tray ---------- */
+  #side { width: 244px; flex: none; display: flex; flex-direction: column; padding: 0 8px 8px 10px; -webkit-app-region: drag; }
+  #side button, #side input, .urlbar, .item, .grp, .theme { -webkit-app-region: no-drag; }
+  /* Strip over the top of home/passwords/new-tab pages so the window drags there too (hidden while a site is open, so it never blocks the site). */
+  #dragstrip { position: absolute; left: 0; right: 0; top: 0; height: 28px; z-index: 2; -webkit-app-region: drag; }
+  .win .top { padding-left: 8px; } /* no traffic lights on Windows */
+  .top { height: 44px; flex: none; display: flex; align-items: center; gap: 2px; padding-left: 72px; }
+  .navbtn { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--subtle); }
+  .navbtn:hover { background: var(--chip-hover); color: var(--ink); }
+  .navbtn:disabled { opacity: .35; cursor: default; background: none !important; }
+  .urlbar { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; margin: 4px 0 12px; border-radius: var(--r-control); background: var(--chip-hover); color: var(--subtle); }
+  .urlbar:focus-within { background: var(--panel); box-shadow: var(--shadow-panel); }
+  .urlbar input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 13px; }
+  .urlbar input::placeholder { color: var(--faint); }
+  .urlbar input:not(:focus) { text-overflow: ellipsis; }
+  .ustate { display: grid; place-items: center; width: 15px; }
+  .ustate svg { width: 14px; height: 14px; }
+  .spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--divider); border-top-color: var(--ink); animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #nav { flex: 1; overflow-y: auto; margin: 0 -8px 0 -10px; padding: 1px 8px 1px 10px; }
+  /* Section nav: rows on the tray, the current one a small white panel. */
+  .item, .grp { position: relative; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px; border-radius: var(--r-control); cursor: pointer; color: var(--ink); font-size: 13.5px; }
+  .item:hover, .grp:hover { background: var(--chip-hover); }
+  .item.on { background: var(--chip-hover); font-weight: 500; } /* active looks like hover */
+  .item > svg { color: var(--subtle); }
+  .item.on > svg { color: var(--ink); }
+  .item.faint { color: var(--subtle); }
+  .item.faint > svg { width: 14px; height: 14px; margin: 0 1px; }
+  .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .count { font-size: 12px; color: var(--subtle); font-variant-numeric: tabular-nums; }
+  .section { padding: 16px 8px 6px; font-size: 12px; font-weight: 500; color: var(--subtle); }
+  .ibtn { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--subtle); }
+  .ibtn:hover { background: var(--chip-hover); color: var(--ink); }
+  .grp { gap: 8px; }
+  .grp .ibtn, .item .ibtn { opacity: 0; width: 22px; height: 22px; border-radius: var(--r-chip); }
+  .grp:hover .ibtn, .item:hover .ibtn { opacity: 1; }
+  .grp .ibtn:hover, .item .ibtn:hover { background: none; color: var(--ink); } /* row icons: colour only, no chip */
+  /* Site rows: count sits at the far right; on hover the + takes its exact spot. */
+  .grp .count { width: 22px; text-align: center; flex: none; }
+  .grp .ibtn { display: none; opacity: 1; }
+  .grp:hover .ibtn { display: inline-grid; }
+  .grp:hover .count { display: none; }
+  .item.acc { padding-left: 30px; gap: 12px; }
+  /* drag & drop */
+  .dragging { opacity: .4; }
+  /* A straight line between rows (an inset shadow would follow the row's rounded corners). */
+  .drop-before::after, .drop-after::after { content: ''; position: absolute; left: 8px; right: 8px; height: 2px; background: var(--primary); pointer-events: none; }
+  .drop-before::after { top: -1px; }
+  .drop-after::after { bottom: -1px; }
+  .drop-into { background: var(--panel) !important; box-shadow: var(--shadow-panel), 0 0 0 2px var(--primary); }
+  .live { width: 6px; height: 6px; border-radius: 50%; background: var(--success); flex: none; }
+  .item:hover .live { display: none; }
+  /* Open-login dot sits at the far right, in the slot the close × takes on hover (22px wide). */
+  .item .live { margin: 0 8px; }
+  .item .ibtn { display: none; opacity: 1; }
+  .item:hover .ibtn { display: inline-grid; }
+  .acc-ico { position: relative; display: inline-flex; flex: none; }
+  .badge { position: absolute; right: -6px; bottom: -5px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 99px; display: grid; place-items: center; font-size: 8.5px; line-height: 1; font-weight: 700; color: #fff; box-shadow: 0 0 0 2px var(--tray); }
+  .lrow .badge { box-shadow: 0 0 0 2px var(--panel); }
+  .acc-ico.lg .badge { min-width: 17px; height: 17px; font-size: 10px; }
+  .fav { flex: none; border-radius: 5px; object-fit: contain; }
+  /* Same favicon look in light and dark: a white padded plate with the ring (black logos stay visible on dark). */
+  img.fav { background: #fff; padding: 2px; box-shadow: var(--shadow-panel); }
+  .fav.letter { box-shadow: var(--shadow-panel); }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--divider); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+  .letter { display: inline-grid; place-items: center; background: var(--primary); color: var(--primary-fg); font-weight: 600; }
+  .foot { padding-top: 8px; }
+  /* Segmented: track with 4px pad, the selected item a small panel. */
+  .theme { display: flex; padding: var(--pad); border-radius: var(--r-panel); background: var(--chip-hover); }
+  .theme button { flex: 1; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--subtle); }
+  .theme button:hover { color: var(--ink); }
+  .theme button.on { background: var(--panel); color: var(--ink); box-shadow: var(--shadow-panel); }
+  .theme svg.hi { width: 15px; height: 15px; }
+
+  /* ---------- main panel: inset 4px from the window tray ---------- */
+  #main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; margin: var(--pad) var(--pad) var(--pad) 0; background: var(--panel); border-radius: var(--r-panel); box-shadow: var(--shadow-panel); overflow: hidden; }
+  #progress { position: absolute; left: 0; right: 0; top: 0; height: 2px; overflow: hidden; opacity: 0; transition: opacity .3s; z-index: 2; }
+  #progress.on { opacity: 1; }
+  #progress::after { content: ''; position: absolute; top: 0; bottom: 0; width: 35%; background: var(--primary); border-radius: 2px; animation: slide 1.1s ease-in-out infinite; }
+  @keyframes slide { from { left: -35%; } to { left: 100%; } }
+  #stage { flex: 1; position: relative; }
+  webview { position: absolute; inset: 0; }
+  .hide { visibility: hidden; pointer-events: none; }
+  #page { position: absolute; inset: 0; overflow-y: auto; padding: 32px; user-select: text; }
+
+  /* ---------- Frame ---------- */
+  .frame { display: flex; flex-direction: column; min-width: 0; background: var(--tray); border-radius: var(--r-frame); padding: var(--pad); }
+  .frame.float { box-shadow: var(--shadow-frame); }
+  .fhead { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 4px 6px 10px; }
+  .ftitle { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fpanel { flex: 1 1 auto; min-width: 0; background: var(--panel); border-radius: var(--r-panel); box-shadow: var(--shadow-panel); padding: 16px; }
+  .fpanel.flush { padding: 0; overflow: hidden; }
+  .ffoot { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px 4px; font-size: 12px; line-height: 16px; color: var(--subtle); }
+
+  /* find in page: a floating frame */
+  #find { position: absolute; top: 10px; right: 12px; z-index: 3; }
+  #find .fpanel { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 4px 0 12px; }
+  #find input { width: 200px; border: 0; outline: 0; background: none; }
+  #findN { font-size: 12px; color: var(--subtle); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
+
+  /* new tab */
+  .newtab { height: 100%; display: grid; place-content: center; margin-top: -40px; }
+  .bigbar { width: min(560px, 70vw); height: 50px; padding: 0 20px; border-radius: 14px; border: 1px solid var(--divider); background: var(--panel); outline: 0; font-size: 15px; box-shadow: 0 14px 44px rgba(0,0,0,.09), 0 2px 6px rgba(0,0,0,.04); }
+  .bigbar::placeholder { color: var(--faint); }
+  #omni { position: absolute; inset: 0; z-index: 6; display: flex; justify-content: center; align-items: flex-start; padding-top: 22vh; background: rgba(0,0,0,.12); }
+  #omni.hide { display: none; }
+  .newtab .hint { text-align: center; margin-top: 12px; }
+
+  /* credential prompt bar */
+  /* Saved-login card: floats over the page bottom-right instead of a header bar. */
+  #credbar { position: absolute; right: 16px; bottom: 16px; z-index: 4; width: 360px; max-width: calc(100% - 32px); animation: rise .18s ease-out; }
+  #credbar:empty { display: none; }
+  #credbar .fhead { min-height: 40px; padding: 4px 4px 4px 10px; gap: 8px; }
+  #credbar .fhead > svg { width: 15px; height: 15px; color: var(--subtle); }
+  #credbar .acts { justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .picks { max-height: 220px; overflow-y: auto; }
+  .pick { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; text-align: left; }
+  .pick + .pick { border-top: 1px solid var(--divider); }
+  .pick:hover { background: var(--hover); }
+  .pick .muted { font-size: 12px; }
+  .pick:hover .muted { color: var(--ink); }
+  .disc { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--tray); font-size: 11px; font-weight: 600; line-height: 1; flex: none; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+  /* buttons: one shape, 32px, radius-control */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: var(--r-control); border: 1px solid transparent; font-weight: 500; white-space: nowrap; }
+  .btn.outline, .btn.ghost { background: var(--panel); border-color: var(--divider); box-shadow: var(--shadow-panel); }
+  .btn.outline:hover, .btn.ghost:hover { background: var(--hover); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); box-shadow: var(--shadow-primary); }
+  .btn.primary:hover { opacity: .88; }
+  .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; box-shadow: var(--shadow-primary); }
+  .btn:focus-visible, .ibtn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+  /* pages */
+  .phead { margin-bottom: 16px; }
+  h1 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: -.02em; color: var(--ink-strong); }
+  .desc { margin: 2px 0 0; color: var(--subtle); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+  .tile { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; background: var(--panel); box-shadow: var(--shadow-panel); flex: none; }
+  .host { color: var(--subtle); font-size: 12px; line-height: 16px; }
+  .lrow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; text-align: left; }
+  .lrow + .lrow { border-top: 1px solid var(--divider); }
+  .lrow:hover { background: var(--hover); }
+  .lrow .chevr { color: var(--subtle); }
+  .lrow:hover .chevr { color: var(--ink); }
+  .lt { flex: 1; min-width: 0; }
+  .lt div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lt .t { font-weight: 500; }
+  .lt .s { color: var(--subtle); display: flex; align-items: center; gap: 4px; }
+  .lt .s svg { width: 13px; height: 13px; }
+  .status { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--r-chip); font-size: 13px; font-weight: 500; color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
+  /* EmptyState: dashed box inside the panel */
+  .empty { border: 1px dashed var(--ring); border-radius: var(--r-control); padding: 40px 20px; text-align: center; }
+  .empty b { display: block; font-weight: 500; }
+  .empty p { margin: 8px auto 16px; max-width: 320px; color: var(--subtle); }
+  .wrap { max-width: 576px; }
+
+  /* Passwords page: saved passwords | Google accounts, stacking when narrow. */
+  .pwgrid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+  @media (max-width: 1100px) { .pwgrid { grid-template-columns: minmax(0, 1fr); } }
+  .trow { display: grid; grid-template-columns: 1.1fr 1.4fr 1fr auto; align-items: center; gap: 12px; padding: 12px 16px; }
+  .trow + .trow { border-top: 1px solid var(--divider); }
+  .trow.head { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--subtle); padding-top: 10px; padding-bottom: 10px; }
+  .trow:not(.head):hover { background: var(--hover); }
+  .site { display: flex; align-items: center; gap: 10px; font-weight: 500; min-width: 0; }
+  .site span, .uname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pw { font-variant-numeric: tabular-nums; letter-spacing: .08em; color: var(--subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acts { display: flex; gap: 2px; }
+
+  /* confirm dialog: floating frame, title inside the panel */
+  #ask, #edit { position: fixed; inset: 0; background: rgba(0,0,0,.25); display: grid; place-items: center; z-index: 10; }
+  #ask.hide, #edit.hide { display: none; }
+  .field { display: block; margin-top: 12px; }
+  .field > span { display: block; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--subtle); margin-bottom: 6px; }
+  .field > div { display: flex; align-items: center; height: 36px; padding: 0 4px 0 10px; border-radius: var(--r-control); background: var(--panel); box-shadow: var(--shadow-panel); }
+  .field > div:focus-within { box-shadow: var(--shadow-panel), 0 0 0 2px var(--primary); }
+  .field input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; }
+  .dialog { width: 384px; }
+  .dialog .fpanel { padding: 16px; }
+  .dialog h2 { margin: 0 0 2px; font-size: 14px; line-height: 20px; font-weight: 600; }
+  .hint { font-size: 12px; line-height: 16px; color: var(--subtle); min-height: 16px; }
+  .dialog .acts { justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .rename { flex: 1; min-width: 0; border: 0; box-shadow: var(--shadow-panel); border-radius: var(--r-chip); padding: 3px 6px; outline: 0; background: var(--panel); }
+
+  #toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(20px); opacity: 0; transition: .2s; background: var(--primary); color: var(--primary-fg); box-shadow: var(--shadow-primary); padding: 8px 14px; border-radius: var(--r-control); font-weight: 500; display: flex; gap: 8px; align-items: center; pointer-events: none; z-index: 20; }
+  #toast.show { opacity: 1; transform: translateX(-50%); }
+</style>
+</head>
+<body>
+  <aside id="side">
+    <div class="top">
+      <button class="navbtn" data-act="back" id="backBtn" title="Back (⌘[)"><i data-icon="back"></i></button>
+      <button class="navbtn" data-act="fwd" id="fwdBtn" title="Forward (⌘])"><i data-icon="forward"></i></button>
+      <button class="navbtn" data-act="reload" id="reloadBtn" title="Reload (⌘R)"></button>
+      <button class="navbtn" data-act="external" id="extBtn" title="Open in browser"><i data-icon="external"></i></button>
+    </div>
+    <label class="urlbar"><span class="ustate" id="ustate"></span><input id="url" spellcheck="false" autocomplete="off"></label>
+    <nav id="nav"></nav>
+    <div class="foot">
+      <div class="theme" id="theme">
+        <button data-theme="light" title="Light"><i data-icon="sun"></i></button>
+        <button data-theme="system" title="Match system"><i data-icon="monitor"></i></button>
+        <button data-theme="dark" title="Dark"><i data-icon="moon"></i></button>
+      </div>
+    </div>
+  </aside>
+
+  <main id="main">
+    <div id="progress"></div>
+    <div id="dragstrip"></div>
+    <div id="omni" class="hide"><input class="bigbar" id="omniIn" placeholder="Search Google or enter a web address" spellcheck="false" autocomplete="off"></div>
+    <div id="stage">
+      <div id="credbar" class="frame float"></div>
+      <div id="page"></div>
+      <div id="find" class="frame float hide"><div class="fpanel"><input id="findIn" placeholder="Find in page" spellcheck="false"><span id="findN"></span><button class="navbtn" data-act="findclose" title="Close (Esc)"><i data-icon="x"></i></button></div></div>
+    </div>
+  </main>
+
+  <div id="ask" class="hide">
+    <div class="dialog frame float"><div class="fpanel">
+      <h2 id="askTitle"></h2>
+      <div class="muted" id="askMsg" style="white-space:pre-line"></div>
+      <div class="acts">
+        <button class="btn outline" id="askNo">Cancel</button>
+        <button class="btn danger" id="askYes">Remove</button>
+      </div>
+    </div></div>
+  </div>
+  <div id="edit" class="hide">
+    <form class="dialog frame float" id="editForm" autocomplete="off"><div class="fpanel">
+      <h2 id="editTitle">Edit password</h2>
+      <div class="muted" id="editSite"></div>
+      <label class="field" id="editSiteField" hidden><span>Website</span><div><input id="editSiteIn" placeholder="google.com" spellcheck="false"></div></label>
+      <label class="field"><span>Username</span><div><input id="editUser" spellcheck="false"></div></label>
+      <label class="field"><span>Password</span><div><input id="editPw" type="password" spellcheck="false"><button type="button" class="ibtn" id="editShow" title="Show password"><i data-icon="eye"></i></button></div></label>
+      <div class="hint" id="editHint" style="margin-top:8px"></div>
+      <div class="acts">
+        <button type="button" class="btn outline" id="editNo">Cancel</button>
+        <button class="btn primary">Save</button>
+      </div>
+    </div></form>
+  </div>
+  <div id="toast"></div>
+
+<script>
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const hostOf = url => new URL(url).hostname.replace(/^www\./, '');
+  const normUrl = raw => { raw = raw.trim(); return /^https?:\/\//i.test(raw) ? raw : 'https://' + raw; };
+  const isAddr = raw => /^[a-z]+:\/\//i.test(raw) || /^localhost(:\d+)?(\/|$)/.test(raw) || (/^[^\s]+\.[^\s]{2,}/.test(raw) && !/\s/.test(raw));
+  // Hugeicons (free set), inlined by scripts/build-icons.mjs.
+  const icon = (name, cls = '') => (ICONS[name] || '').replace('<svg', `<svg class="hi ${cls}"`);
+  const isDefaultLabel = l => /^Account \d+$/.test(l);
+
+  // Electron keeps this window's localStorage on disk, so it survives restarts.
+  let accs = load('accounts', []);   // [{id, url, group, label, credId}]
+  let groups = load('groups', {});   // {host: {name, icon, url, collapsed}}
+  let icons = load('icons', {});     // {host: dataUrl} – per-website favicons, so each login shows its own site
+  let gAccounts = [];                // Google accounts signed in (shared across logins), from main.js
+  let creds = [];                    // [{id, group, username}] – passwords stay in the main process
+  let theme = load('theme', 'system');
+  const views = {}, forms = {}, filled = {}, dismissed = {}, blocked = {};
+  const nav = {}; // per open login: {url, loading, back, fwd}
+  let cur = null, page = 'home', query = '', prompt = null, wvPreload = '';
+
+  // Older versions stored {id, name, url}.
+  for (const a of accs) if (!a.group) { a.group = hostOf(a.url); a.label = a.name; delete a.name; }
+  for (const a of accs) groups[a.group] ??= { name: a.group, url: a.url };
+  const save = () => { localStorage.setItem('accounts', JSON.stringify(accs)); localStorage.setItem('groups', JSON.stringify(groups)); localStorage.setItem('icons', JSON.stringify(icons)); };
+
+  const inGroup = k => accs.filter(a => a.group === k);
+  const credsFor = k => creds.filter(c => c.group === k);
+  const credOf = a => creds.find(c => c.id === a.credId);
+  const matches = (...xs) => !query || xs.some(x => String(x ?? '').toLowerCase().includes(query.toLowerCase()));
+  const visibleGroups = () => Object.keys(groups).filter(k => inGroup(k).length && (matches(groups[k].name, k) || inGroup(k).some(a => matches(a.label, credOf(a)?.username))));
+  const visibleAccs = k => matches(groups[k].name, k) ? inGroup(k) : inGroup(k).filter(a => matches(a.label, credOf(a)?.username));
+
+  function avatar(a, cls = '') {
+    // Site favicon + a small coloured badge (number or initial) to tell logins apart.
+    const text = credOf(a)?.username || a.label;
+    let h = 0; for (const ch of a.id) h = (h * 31 + ch.charCodeAt(0)) % 360;
+    const badge = isDefaultLabel(text) ? text.slice(8) : text[0].toUpperCase();
+    return `<span class="acc-ico ${cls}">${accFav(a, cls ? 28 : 18)}<span class="badge" style="background:hsl(${h} 55% 48%)">${esc(badge)}</span></span>`;
+  }
+
+  function fav(k, size) {
+    const g = groups[k];
+    const st = `width:${size}px;height:${size}px;font-size:${Math.round(size * .55)}px`;
+    if (!g?.icon) return `<span class="fav letter" style="${st}">${esc((g?.name || k)[0].toUpperCase())}</span>`;
+    return `<img class="fav" style="${st}" src="${esc(g.icon)}" alt="">`;
+  }
+
+  // A login's icon comes from the website it is actually on (it may have moved to another site),
+  // falling back to the group's icon while that site's favicon is fetched.
+  const safeHost = url => { try { return /^https?:/.test(url) ? hostOf(url) : ''; } catch { return ''; } };
+  const pendingIcons = new Set();
+  function accFav(a, size) {
+    const host = safeHost(a.lastUrl || a.url);
+    if (a.favicon && a.favicon.host === host) return `<img class="fav" style="width:${size}px;height:${size}px" src="${esc(a.favicon.d)}" alt="">`;
+    if (!host || host === a.group) return fav(a.group, size);
+    if (icons[host]) return `<img class="fav" style="width:${size}px;height:${size}px" src="${esc(icons[host])}" alt="">`;
+    if (!pendingIcons.has(host)) {
+      pendingIcons.add(host);
+      api.meta('https://' + host).then(m => { if (m.icon) { icons[host] = m.icon; save(); render(); } });
+    }
+    return fav(a.group, size);
+  }
+
+  // Favicons are kept per login in localStorage, so shrink big touch-icons to 64px first.
+  function shrinkIcon(d) {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        if (img.width <= 64 && img.height <= 64) return resolve(d);
+        const c = document.createElement('canvas'); c.width = c.height = 64;
+        c.getContext('2d').drawImage(img, 0, 0, 64, 64);
+        resolve(c.toDataURL('image/png'));
+      };
+      img.onerror = () => resolve(d);
+      img.src = d;
+    });
+  }
+
+  async function fetchMeta(k) {
+    const m = await api.meta(groups[k].url);
+    if (!groups[k]) return;
+    groups[k].name = isDomainName(groups[k].name, k) ? m.name : groups[k].name; // keep user renames
+    if (m.icon) groups[k].icon = m.icon;
+    groups[k].v = 3;
+    save(); render();
+  }
+  const isDomainName = (name, k) => !name || name === k || name.includes('.');
+
+  function toast(msg) {
+    const t = $('#toast');
+    t.innerHTML = icon('check') + esc(msg);
+    t.classList.add('show');
+    clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  /* ---------- rendering ---------- */
+
+  function renderNav() {
+    let h = `
+      <div class="item ${!cur && page === 'home' ? 'on' : ''}" data-act="home">${icon('home')}<span class="lbl">Home</span></div>
+      <div class="item ${!cur && page === 'passwords' ? 'on' : ''}" data-act="passwords">${icon('asterisk')}<span class="lbl">Passwords</span><span class="count">${creds.length || ''}</span></div>
+      ${Object.keys(groups).length ? '<div class="section">Sites</div>' : ''}`;
+    for (const k of visibleGroups()) {
+      const g = groups[k], open = !g.collapsed || query;
+      h += `<div class="grp" draggable="true" data-act="toggle" data-k="${esc(k)}" data-menu="group">
+        ${fav(k, 18)}
+        <span class="lbl">${esc(g.name)}</span><span class="count">${inGroup(k).length}</span>
+        <button class="ibtn" data-act="addto" data-k="${esc(k)}" title="Add another login">${icon('plus')}</button></div>`;
+      if (open) for (const a of visibleAccs(k)) {
+        h += `<div class="item acc ${a.id === cur ? 'on' : ''}" draggable="true" data-act="open" data-id="${a.id}" data-menu="acc" title="${esc(credOf(a)?.username || a.url)}">
+          ${avatar(a)}<span class="lbl" data-label="${a.id}">${esc(a.label)}</span>
+          ${views[a.id] ? '<span class="live" title="Loaded"></span>' : ''}<button class="ibtn" data-act="close" data-id="${a.id}" title="Close tab (⌘W) · password stays saved">${icon('x')}</button>
+        </div>`;
+      }
+    }
+    if (query && !visibleGroups().length) h += `<div class="item muted" style="cursor:default">No matches</div>`;
+    if (!cur && page === 'new') h += `<div class="item on">${icon('globe')}<span class="lbl">New Tab</span></div>`;
+    h += `<div class="item faint" data-act="add">${icon('plus')}<span class="lbl">New tab</span></div>`;
+    $('#nav').innerHTML = h;
+  }
+
+  // Back/forward/reload + address bar live in the sidebar, like Arc.
+  function renderBar() {
+    const a = accs.find(a => a.id === cur), st = (a && nav[a.id]) || {}, url = a ? st.url || a.url : '';
+    $('#backBtn').disabled = !st.back;
+    $('#fwdBtn').disabled = !st.fwd;
+    const r = $('#reloadBtn');
+    r.disabled = !a;
+    $('#extBtn').disabled = !a;
+    r.dataset.act = st.loading ? 'stop' : 'reload';
+    r.title = st.loading ? 'Stop loading' : 'Reload (⌘R)';
+    r.innerHTML = icon(st.loading ? 'x' : 'reload');
+    $('#ustate').innerHTML = !a ? icon('search') : st.loading ? '<span class="spinner"></span>' : icon(/^https:/.test(url) ? 'lock' : 'warn');
+    $('#url').placeholder = a ? '' : 'Search or enter address';
+    if (document.activeElement !== $('#url')) $('#url').value = a ? url : query; // never clobber typing
+    $('#progress').classList.toggle('on', !!st.loading);
+  }
+
+  function renderCredBar() {
+    const a = accs.find(a => a.id === cur);
+    let h = '';
+    if (a && blocked[a.id]) {
+      const b = blocked[a.id], site = safeHost(b.site) || a.group;
+      h = `<div class="fhead">${icon('warn')}<span class="ftitle">Google blocks sign-in here</span>
+          <button class="navbtn" data-act="unblock" title="Close">${icon('x')}</button></div>
+        <div class="fpanel"><div class="muted">Google doesn’t allow its sign-in inside apps like this. Open ${esc(siteName(site))} in your browser, or use email sign-in here.</div>
+          <div class="acts"><button class="btn outline" data-act="savegoogle">Save Google login</button>
+          <button class="btn primary" data-act="openblocked">${icon('external')}Open in browser</button></div></div>`;
+    } else if (a && prompt?.accId === a.id) {
+      const upd = prompt.status === 'update';
+      h = `<div class="fhead">${icon('asterisk')}<span class="ftitle">${upd ? 'Update saved password?' : 'Save password?'}</span>
+          <button class="navbtn" data-act="prompt-no" title="Not now">${icon('x')}</button></div>
+        <div class="fpanel"><div class="lt"><div class="t">${esc(prompt.username || 'this login')}</div><div class="s">${esc(siteName(prompt.group))}</div></div>
+          <div class="acts"><button class="btn outline" data-act="prompt-no">Not now</button>
+          <button class="btn primary" data-act="prompt-yes">${upd ? 'Update' : 'Save'}</button></div></div>`;
+    } else if (a && forms[a.id] && credsFor(credGroupFor(a)).length && !dismissed[a.id]) {
+      const g = credGroupFor(a);
+      h = `<div class="fhead">${icon('asterisk')}<span class="ftitle">Sign in to ${esc(siteName(g))}</span>
+          <button class="navbtn" data-act="dismiss" title="Close">${icon('x')}</button></div>
+        <div class="fpanel flush picks">${credsFor(g).map(c => `<button class="pick" data-act="fill" data-cred="${c.id}">
+          <span class="disc">${esc((c.username || '?')[0].toUpperCase())}</span><span class="lbl">${esc(c.username || '(no username)')}</span><span class="muted">Fill</span></button>`).join('')}</div>`;
+    }
+    $('#credbar').innerHTML = h;
+  }
+
+  const emptyBox = (title, line, btn = '') => `<div class="empty"><b>${title}</b><p>${line}</p>${btn}</div>`;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+  function renderHome() {
+    const keys = visibleGroups();
+    const addBtn = `<button class="btn outline" data-act="add">${icon('plus')}Add website</button>`;
+    if (!Object.keys(groups).length) {
+      return `<div class="wrap"><div class="frame"><div class="fhead"><span class="ftitle">Your sites</span></div><div class="fpanel">
+        ${emptyBox('Add your first website', 'Every login gets its own private session — add the same site as many times as you like.', addBtn)}</div></div></div>`;
+    }
+    // Each site is a Frame: name + actions on the tray, logins in a flush panel, counts in the footer.
+    const cards = keys.map(k => {
+      const g = groups[k], n = inGroup(k).length, saved = inGroup(k).filter(credOf).length;
+      const rows = visibleAccs(k).map(a => {
+        const c = credOf(a);
+        return `<button class="lrow" data-act="open" data-id="${a.id}" data-menu="acc">${avatar(a, 'lg')}
+          <div class="lt"><div class="t">${esc(a.label)}</div>
+          <div class="s">${c ? icon('asterisk') + esc(c.username) : 'No saved password'}</div></div>
+          ${views[a.id] ? '<span class="status">Open</span>' : ''}${icon('chevron', 'chevr')}</button>`;
+      }).join('');
+      return `<div class="frame">
+        <div class="fhead" data-menu="group" data-k="${esc(k)}">${fav(k, 30)}
+          <div class="lt"><div class="ftitle" data-rename-grp="${esc(k)}" title="Double-click to rename">${esc(g.name)}</div><div class="host">${esc(k)}</div></div>
+          <button class="ibtn" data-act="addto" data-k="${esc(k)}" title="Add another login">${icon('plus')}</button>
+          <button class="ibtn" data-act="gmenu" data-k="${esc(k)}" title="More">${icon('more')}</button></div>
+        <div class="fpanel flush">${rows}</div>
+        <div class="ffoot"><span>${plural(n, 'login')}</span><span>${saved} saved</span></div></div>`;
+    }).join('');
+    return `<div class="phead"><h1>Your sites</h1><p class="desc">${plural(Object.keys(groups).length, 'site')} · ${plural(accs.length, 'login')} · ${plural(creds.length, 'saved password')}</p></div>
+      <div class="grid">${cards}${query ? '' : `<div class="frame"><div class="fhead"><span class="ftitle">New site</span></div><div class="fpanel">
+        ${emptyBox('Add another website', 'Paste any address. Add the same site again for every extra login.', addBtn)}</div></div>`}</div>
+      ${query && !keys.length ? '<p class="muted">No sites match your search.</p>' : ''}`;
+  }
+
+  function renderPasswords() {
+    const list = creds.filter(c => matches(c.username, groups[c.group]?.name, c.group));
+    const rows = list.map(c => `<div class="trow">
+        <div class="site">${fav(c.group, 20)}<span>${esc(groups[c.group]?.name || c.group)}</span></div>
+        <div class="uname">${esc(c.username || '—')}</div>
+        <div class="pw" data-pw="${c.id}">••••••••••</div>
+        <div class="acts">
+          <button class="ibtn" data-act="reveal" data-cred="${c.id}" title="Show password">${icon('eye')}</button>
+          <button class="ibtn" data-act="editcred" data-cred="${c.id}" title="Edit">${icon('edit')}</button>
+          <button class="ibtn" data-act="copy" data-cred="${c.id}" title="Copy password">${icon('copy')}</button>
+          <button class="ibtn" data-act="delcred" data-cred="${c.id}" title="Delete">${icon('trash')}</button>
+        </div></div>`).join('');
+    return `<div class="phead"><h1>Passwords</h1><p class="desc">Saved automatically when you sign in. Encrypted on this computer.</p></div>
+      <div class="pwgrid"><div class="frame"><div class="fhead"><span class="ftitle">Saved passwords</span><button class="btn outline" data-act="addcred">${icon('plus')}Add password</button></div>
+      ${creds.length ? `<div class="fpanel flush"><div class="trow head"><div>Site</div><div>Username</div><div>Password</div><div style="width:120px"></div></div>${rows}</div>`
+        : `<div class="fpanel">${emptyBox('No saved passwords yet', 'Sign in to any site and choose “Save password”.')}</div>`}
+      <div class="ffoot"><span>Encrypted on this computer</span><span>${list.length} total</span></div></div>
+      <div class="frame"><div class="fhead"><span class="ftitle">Google accounts</span></div>
+      ${gAccounts.length ? `<div class="fpanel flush">${gAccounts.map(g => `<div class="lrow">
+          ${g.photo ? `<img class="fav" src="${esc(g.photo)}" style="width:28px;height:28px;border-radius:50%;padding:0" alt="">` : `<span class="fav letter" style="width:28px;height:28px;border-radius:50%;font-size:14px">${esc((g.name || g.email)[0].toUpperCase())}</span>`}
+          <div class="lt"><div class="t">${esc(g.name || g.email)}</div><div class="s">${esc(g.email)}</div></div></div>`).join('')}</div>`
+        : `<div class="fpanel">${emptyBox('No Google accounts signed in', 'Sign into Google in any login and it shows up here — and in every login’s Google account picker.')}</div>`}
+      <div class="ffoot"><span>Shared by all logins</span><span>${gAccounts.length} total</span></div></div></div>`;
+  }
+
+  const renderNewTab = () => `<div class="newtab"><input class="bigbar" id="newUrl" placeholder="Search Google or enter a web address" spellcheck="false" autocomplete="off"><div class="hint" id="hint"></div></div>`;
+
+  function render() {
+    if (editing) return;
+    if (!drag) renderNav(); // redrawing mid-drag would destroy the row being dragged
+    renderBar();
+    renderCredBar();
+    for (const id in views) views[id].classList.toggle('hide', id !== cur);
+    $('#page').classList.toggle('hide', !!cur);
+    if (!cur) $('#find').classList.add('hide');
+    $('#dragstrip').hidden = !!cur;
+    // The new-tab page is left alone once drawn, so background re-renders don't wipe what's typed.
+    if (!cur && !(page === 'new' && $('#newUrl'))) $('#page').innerHTML = page === 'home' ? renderHome() : page === 'new' ? renderNewTab() : renderPasswords();
+    document.querySelectorAll('#theme button').forEach(b => b.classList.toggle('on', b.dataset.theme === theme));
+  }
+
+  /* ---------- accounts & views ---------- */
+
+  function openView(id) {
+    if (!views[id]) {
+      const a = accs.find(a => a.id === id);
+      const w = document.createElement('webview');
+      w.setAttribute('partition', 'persist:' + id); // separate cookies/login per account
+      w.setAttribute('allowpopups', '');
+      w.setAttribute('preload', wvPreload);
+      w.src = a.lastUrl || a.url; // reopen where this login last was
+      w.addEventListener('page-favicon-updated', async e => {
+        const g = groups[a.group], host = safeHost(w.getURL()), src = e.favicons[0];
+        if (!src || !host) return;
+        // The page's own favicon is the most accurate icon for the site it is on.
+        const raw = await api.icon(src);
+        if (!raw) return;
+        const d = await shrinkIcon(raw);
+        if (host === a.group && g && !g.icon) g.icon = d;
+        icons[host] ??= d;
+        // Each login shows the icon of the exact page it is on (Docs vs Sheets share a host but not an icon).
+        if (a.favicon?.d !== d || a.favicon?.host !== host) { a.favicon = { host, d }; save(); render(); }
+      });
+      w.addEventListener('did-navigate', e => {
+        filled[id] = false;
+        // Google refuses sign-in inside embedded browsers; offer the browser and saving the Google login instead.
+        if (/^https:\/\/accounts\.google\.com\/v3\/signin\/rejected/.test(e.url)) {
+          const q = new URL(e.url).searchParams;
+          blocked[id] = { site: q.get('app_domain') || a.url, email: q.get('idnf') || '' };
+        } else delete blocked[id];
+        if (id === cur) renderCredBar();
+        if (!/^https?:/.test(e.url)) return;
+        const moved = safeHost(e.url) !== safeHost(a.lastUrl || a.url);
+        a.lastUrl = e.url; save();
+        if (moved) render(); // new site → new icon in the sidebar and cards
+      });
+      nav[id] = { url: a.url, loading: true };
+      const sync = patch => {
+        try { nav[id] = { ...nav[id], url: w.getURL() || nav[id].url, back: w.canGoBack(), fwd: w.canGoForward(), ...patch }; }
+        catch { nav[id] = { ...nav[id], ...patch }; } // not attached yet
+        if (id === cur) renderBar();
+      };
+      w.addEventListener('did-start-loading', () => sync({ loading: true }));
+      w.addEventListener('did-stop-loading', () => sync({ loading: false }));
+      w.addEventListener('did-navigate', () => sync());
+      w.addEventListener('did-navigate-in-page', () => sync());
+      w.addEventListener('found-in-page', e => { if (id === cur && e.result.matches != null) $('#findN').textContent = e.result.matches ? `${e.result.activeMatchOrdinal}/${e.result.matches}` : '0/0'; });
+      w.addEventListener('ipc-message', e => {
+        if (e.channel === 'login-form') {
+          forms[id] = e.args[0];
+          if (forms[id] && a.credId && credOf(a) && !filled[id] && credGroupFor(a) === a.group) { filled[id] = true; fill(id, a.credId); }
+          if (id === cur) renderCredBar();
+        }
+        if (e.channel === 'cred-captured') onCaptured(a, e.args[0]);
+      });
+      $('#stage').append(w);
+      views[id] = w;
+    }
+    if (cur !== id) closeFind();
+    cur = id;
+    query = '';
+    render();
+  }
+
+  function closeView(id) {
+    views[id]?.remove();
+    delete views[id]; delete forms[id]; delete nav[id];
+    if (cur === id) cur = null;
+    render();
+  }
+
+  function addAccount(k, startUrl) {
+    const a = { id: crypto.randomUUID(), url: groups[k].url, group: k, label: `Account ${inGroup(k).length + 1}`, lastUrl: startUrl };
+    accs.push(a);
+    save();
+    openView(a.id);
+  }
+
+  // Keywords search Google in the Google login (created on first search), like a browser's default engine.
+  function googleSearch(q) {
+    const url = 'https://www.google.com/search?q=' + encodeURIComponent(q), k = 'google.com';
+    const a = inGroup(k)[0];
+    if (!a) {
+      if (!groups[k]) { groups[k] = { name: k, url: 'https://www.google.com' }; fetchMeta(k); }
+      return addAccount(k, url);
+    }
+    if (views[a.id]) views[a.id].loadURL(url).catch(() => {}); else a.lastUrl = url;
+    openView(a.id);
+  }
+
+  function addSite(raw) {
+    const url = normUrl(raw);
+    let k;
+    try { k = hostOf(url); if (!k.includes('.')) throw 0; } catch { if ($('#hint')) $('#hint').textContent = 'That doesn’t look like a website address.'; return false; }
+    if (!groups[k]) { groups[k] = { name: k, url }; fetchMeta(k); }
+    addAccount(k);
+    return true;
+  }
+
+  // Closing a tab removes that login (signed out, like a closed browser tab); its saved password stays in Passwords.
+  function closeTab(id) {
+    const a = accs.find(a => a.id === id);
+    if (!a) return;
+    closeView(id);
+    api.clear(id);
+    accs = accs.filter(x => x.id !== id);
+    if (!inGroup(a.group).length) delete groups[a.group];
+    save(); render();
+    toast(credOf(a) ? 'Tab closed · password kept in Passwords' : 'Tab closed');
+  }
+
+  async function removeAccount(id) {
+    const a = accs.find(a => a.id === id);
+    if (!await ask(`Remove “${a.label}”?`, `This signs it out of ${groups[a.group].name}. Saved passwords are kept.`)) return;
+    closeView(id);
+    api.clear(id);
+    accs = accs.filter(x => x.id !== id);
+    if (!inGroup(a.group).length) delete groups[a.group];
+    save(); render();
+  }
+
+  async function removeGroup(k) {
+    if (!await ask(`Remove ${groups[k].name}?`, `All ${inGroup(k).length} of its logins will be signed out and removed. Saved passwords are kept.`)) return;
+    for (const a of inGroup(k)) { closeView(a.id); api.clear(a.id); }
+    accs = accs.filter(a => a.group !== k);
+    delete groups[k];
+    save(); render();
+  }
+
+  /* ---------- passwords ---------- */
+
+  async function refreshCreds() { creds = await api.credsList(); }
+
+  // Which site a login's page belongs to: its own site, or another one it moved to (e.g. accounts.google.com
+  // during "Continue with Google" → google.com), so Google logins are saved and offered as Google's.
+  const rootOf = host => host.split('.').slice(-2).join('.'); // shortcut: wrong for .co.uk-style domains
+  function credGroupFor(a) {
+    const host = safeHost(nav[a.id]?.url || a.lastUrl || a.url);
+    if (!host || host === a.group || host.endsWith('.' + a.group)) return a.group;
+    return groups[host] ? host : rootOf(host);
+  }
+  const siteName = k => groups[k]?.name || k;
+
+  async function onCaptured(a, { username, password }) {
+    if (!password) return;
+    const group = credGroupFor(a);
+    const r = await api.credsCheck({ group, username, password });
+    if (r.status === 'same') { if (group === a.group) linkCred(a, r.id, username); return; }
+    if (prompt && prompt.accId === a.id && prompt.username === username && prompt.password === password) return;
+    prompt = { accId: a.id, group, username, password, status: r.status };
+    if (a.id === cur) renderCredBar();
+  }
+
+  function linkCred(a, credId, username) {
+    a.credId = credId;
+    if (isDefaultLabel(a.label) && username) a.label = username;  // "Account 2" → "me@shop.com"
+    save();
+  }
+
+  async function savePrompt() {
+    const p = prompt; prompt = null;
+    const id = await api.credsSave({ group: p.group, username: p.username, password: p.password });
+    const a = accs.find(a => a.id === p.accId);
+    if (a && p.group === a.group) linkCred(a, id, p.username);
+    await refreshCreds();
+    render();
+    toast('Password saved');
+  }
+
+  async function fill(id, credId) {
+    const c = await api.credsReveal(credId);
+    if (c) views[id]?.send('fill', c);
+  }
+
+  /* ---------- rename ---------- */
+
+  let editing = false; // while true, render() leaves the DOM alone so the editor isn't wiped
+
+  function rename(kind, key, el) {
+    if (editing) return;
+    const obj = kind === 'group' ? groups[key] : accs.find(a => a.id === key);
+    const field = kind === 'group' ? 'name' : 'label';
+    el ??= kind === 'group'
+      ? [...document.querySelectorAll(`#nav .grp[data-k] .lbl`)].find(e => e.closest('.grp').dataset.k === key)
+      : document.querySelector(`#nav [data-label="${key}"]`);
+    if (!obj || !el) return;
+    const inp = document.createElement('input');
+    inp.className = 'rename'; inp.value = obj[field];
+    const started = Date.now();
+    const outside = e => { if (e.target !== inp) finish(true); };
+    function finish(commit) {
+      if (!editing) return;
+      editing = false;
+      document.removeEventListener('mousedown', outside, true);
+      if (commit && inp.value.trim()) { obj[field] = inp.value.trim(); save(); }
+      render();
+    }
+    inp.onclick = inp.ondblclick = e => e.stopPropagation();
+    inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); };
+    // A site that just started loading grabs focus; keep editing instead of closing. Later blurs save.
+    inp.onblur = () => Date.now() - started < 1500 ? setTimeout(() => editing && inp.focus()) : finish(true);
+    editing = true;
+    el.replaceWith(inp);
+    inp.focus(); inp.select();
+    setTimeout(() => document.addEventListener('mousedown', outside, true));
+  }
+
+  /* ---------- menus ---------- */
+
+  async function accMenu(id) {
+    const open = !!views[id];
+    const choice = await api.menu([{ id: 'open', label: 'Open' }, ...(open ? [{ id: 'close', label: 'Close' }] : []), { id: 'rename', label: 'Rename…' }, '-', { id: 'remove', label: 'Remove login…' }]);
+    if (choice === 'open') openView(id);
+    if (choice === 'close') closeView(id);
+    if (choice === 'rename') { if (!document.querySelector(`#nav [data-label="${id}"]`)) { const a = accs.find(a => a.id === id); groups[accs.find(a => a.id === id).group].collapsed = false; query = ''; render(); } rename('acc', id); }
+    if (choice === 'remove') removeAccount(id);
+  }
+
+  async function groupMenu(k) {
+    const choice = await api.menu([{ id: 'add', label: 'Add another login' }, { id: 'rename', label: 'Rename…' }, { id: 'icon', label: 'Refresh name & icon' }, '-', { id: 'remove', label: 'Remove site…' }]);
+    if (choice === 'add') addAccount(k);
+    if (choice === 'rename') rename('group', k);
+    if (choice === 'icon') { groups[k].name = k; groups[k].icon = null; fetchMeta(k); }
+    if (choice === 'remove') removeGroup(k);
+  }
+
+  /* ---------- events ---------- */
+
+  /* ---------- sidebar drag & drop ---------- */
+  // Drag a login above/below another (also across sites), or onto a site row to move it there.
+  // Drag a site row above/below another site to reorder sites.
+  let drag = null, dropAt = null; // drag: {acc} | {grp}; dropAt: {el, pos: 'before'|'after'|'into'}
+  const clearDrop = () => { dropAt?.el.classList.remove('drop-before', 'drop-after', 'drop-into'); dropAt = null; };
+  $('#nav').addEventListener('dragstart', e => {
+    const row = e.target.closest?.('[draggable]');
+    if (!row) return;
+    drag = row.dataset.id ? { acc: row.dataset.id } : { grp: row.dataset.k };
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', row.dataset.id || row.dataset.k);
+    requestAnimationFrame(() => row.classList.add('dragging'));
+  });
+  $('#nav').addEventListener('dragover', e => {
+    if (!drag) return;
+    let row = e.target.closest?.('.item.acc, .grp');
+    if (drag.grp && row?.classList.contains('acc')) row = [...$('#nav').querySelectorAll('.grp')].find(g => g.dataset.k === accs.find(a => a.id === row.dataset.id).group);
+    if (!row || (drag.acc && row.dataset.id === drag.acc) || (drag.grp && row.dataset.k === drag.grp)) return clearDrop();
+    e.preventDefault();
+    const r = row.getBoundingClientRect(), top = e.clientY < r.top + r.height / 2;
+    const pos = drag.acc && row.classList.contains('grp') ? 'into' : top ? 'before' : 'after';
+    if (dropAt?.el === row && dropAt.pos === pos) return;
+    clearDrop();
+    dropAt = { el: row, pos };
+    row.classList.add('drop-' + pos);
+  });
+  $('#nav').addEventListener('drop', e => {
+    e.preventDefault();
+    if (!drag || !dropAt) return;
+    const { el, pos } = dropAt;
+    if (drag.acc) {
+      const a = accs.find(x => x.id === drag.acc), from = a.group;
+      accs = accs.filter(x => x !== a);
+      if (pos === 'into') {
+        a.group = el.dataset.k;
+        groups[a.group].collapsed = false;
+        const last = accs.map(x => x.group).lastIndexOf(a.group);
+        accs.splice(last + 1, 0, a);
+      } else {
+        const t = accs.find(x => x.id === el.dataset.id);
+        a.group = t.group;
+        accs.splice(accs.indexOf(t) + (pos === 'after' ? 1 : 0), 0, a);
+      }
+      if (!inGroup(from).length) delete groups[from];
+    } else {
+      const keys = Object.keys(groups).filter(k => k !== drag.grp);
+      keys.splice(keys.indexOf(el.dataset.k) + (pos === 'after' ? 1 : 0), 0, drag.grp);
+      groups = Object.fromEntries(keys.map(k => [k, groups[k]])); // object key order = sidebar order
+    }
+    save();
+  });
+  $('#nav').addEventListener('dragend', () => { drag = null; clearDrop(); render(); });
+
+  /* ---------- browser commands (menu shortcuts from main.js) ---------- */
+
+  const openIds = () => accs.filter(a => views[a.id]).map(a => a.id); // open logins = tabs, in sidebar order
+  const zoom = d => { const v = views[cur]; if (v) v.setZoomLevel(d ? v.getZoomLevel() + d : 0); };
+  function selectTab(n) {
+    const ids = openIds();
+    const id = n === 9 ? ids.at(-1) : ids[n - 1];
+    if (id) openView(id);
+  }
+  function cycle(d) {
+    const ids = openIds();
+    if (!ids.length) return;
+    openView(ids[(ids.indexOf(cur) + d + ids.length) % ids.length]);
+  }
+  function focusUrl() { $('#url').focus(); $('#url').select(); }
+  // ⌘L: a floating address bar over the page (the new-tab page already is one).
+  function openOmni() {
+    if (!cur && page === 'new') return $('#newUrl')?.focus();
+    $('#omniIn').value = cur ? nav[cur]?.url || '' : '';
+    $('#omni').classList.remove('hide');
+    $('#omniIn').focus(); $('#omniIn').select();
+  }
+  function closeOmni() {
+    if ($('#omni').classList.contains('hide')) return;
+    $('#omni').classList.add('hide');
+    views[cur]?.focus();
+  }
+  function openFind() {
+    if (!views[cur]) return;
+    $('#find').classList.remove('hide');
+    $('#findIn').focus(); $('#findIn').select();
+    if ($('#findIn').value) views[cur].findInPage($('#findIn').value, { findNext: true });
+  }
+  function closeFind() {
+    if ($('#find').classList.contains('hide')) return;
+    $('#find').classList.add('hide');
+    $('#findN').textContent = '';
+    views[cur]?.stopFindInPage('clearSelection');
+  }
+  const commands = {
+    newtab() {
+      cur = null; page = 'new'; render();
+      $('#newUrl').value = ''; $('#hint').textContent = ''; $('#newUrl').focus();
+    },
+    close() {
+      if (!cur) return;
+      const ids = openIds(), i = ids.indexOf(cur), next = ids[i + 1] || ids[i - 1];
+      closeTab(cur);
+      if (next) openView(next);
+    },
+    location: openOmni,
+    search: focusUrl,
+    find: openFind,
+    home() { cur = null; page = 'home'; render(); },
+    back: () => views[cur]?.canGoBack() && views[cur].goBack(),
+    fwd: () => views[cur]?.canGoForward() && views[cur].goForward(),
+    reload: () => views[cur]?.reload(),
+    hardreload: () => views[cur]?.reloadIgnoringCache(),
+    zoomin: () => zoom(.5),
+    zoomout: () => zoom(-.5),
+    zoomreset: () => zoom(0),
+    devtools: () => views[cur]?.openDevTools(),
+    external: () => cur && api.openExternal(nav[cur]?.url || accs.find(a => a.id === cur).url),
+    next: () => cycle(1),
+    prev: () => cycle(-1),
+  };
+  api.onCmd(c => /^tab\d$/.test(c) ? selectTab(+c.slice(3)) : commands[c]?.());
+
+  // New-tab page: Enter adds the site as a new login.
+  document.addEventListener('input', e => {
+    if (e.target.id !== 'newUrl') return;
+    let k = ''; try { k = hostOf(normUrl(e.target.value)); } catch {}
+    const n = groups[k] ? inGroup(k).length : 0;
+    $('#hint').textContent = n ? `You have ${n} login${n > 1 ? 's' : ''} for ${groups[k].name} — this adds another.` : '';
+  });
+  document.addEventListener('keydown', e => {
+    if (e.target.id !== 'newUrl' || e.key !== 'Enter') return;
+    const raw = e.target.value.trim();
+    if (!raw) return;
+    go(raw);
+  });
+
+  $('#findIn').oninput = e => {
+    const v = views[cur], q = e.target.value;
+    if (q) v?.findInPage(q, { findNext: true }); else { v?.stopFindInPage('clearSelection'); $('#findN').textContent = ''; }
+  };
+  $('#findIn').onkeydown = e => {
+    if (e.key === 'Enter' && e.target.value) views[cur]?.findInPage(e.target.value, { forward: !e.shiftKey });
+    if (e.key === 'Escape') { closeFind(); views[cur]?.focus(); }
+  };
+
+  document.addEventListener('click', async e => {
+    const t = e.target.closest('[data-act]');
+    if (!t) return;
+    e.stopPropagation();
+    const { act, id, k, cred } = t.dataset;
+    const v = views[cur];
+    switch (act) {
+      case 'home': cur = null; page = 'home'; render(); break;
+      case 'passwords':
+        cur = null; page = 'passwords'; render();
+        api.googleAccounts().then(l => { gAccounts = l; if (!cur && page === 'passwords') render(); });
+        break;
+      case 'add': commands.newtab(); break;
+      case 'findclose': closeFind(); break;
+      case 'toggle': groups[k].collapsed = !groups[k].collapsed; save(); render(); break;
+      case 'addto': addAccount(k); break;
+      case 'open': openView(id); break;
+      case 'close': closeTab(id); break;
+      case 'gmenu': groupMenu(k); break;
+      case 'back': commands.back(); break;
+      case 'fwd': commands.fwd(); break;
+      case 'reload': commands.reload(); break;
+      case 'stop': v?.stop(); break;
+      case 'prompt-yes': savePrompt(); break;
+      case 'prompt-no': prompt = null; render(); break;
+      case 'fill': fill(cur, cred); break;
+      case 'dismiss': dismissed[cur] = true; render(); break;
+      case 'reveal': {
+        const el = document.querySelector(`[data-pw="${cred}"]`);
+        if (el.dataset.shown) { el.textContent = '••••••••••'; delete el.dataset.shown; }
+        else { el.textContent = (await api.credsReveal(cred))?.password || ''; el.dataset.shown = 1; }
+        break;
+      }
+      case 'editcred': editCred(cred); break;
+      case 'addcred': addCred(); break;
+      case 'external': commands.external(); break;
+      case 'unblock': delete blocked[cur]; renderCredBar(); break;
+      case 'openblocked': api.openExternal(blocked[cur].site); break;
+      case 'savegoogle': addCred({ site: 'google.com', username: blocked[cur].email }); break;
+      case 'copy': await navigator.clipboard.writeText((await api.credsReveal(cred))?.password || ''); toast('Password copied'); break;
+      case 'delcred':
+        if (await ask('Delete this saved password?', 'You will need to type it again next time you sign in.', 'Delete')) {
+          await api.credsDelete(cred);
+          for (const a of accs) if (a.credId === cred) delete a.credId;
+          save(); await refreshCreds(); render();
+        }
+        break;
+    }
+  });
+
+  document.addEventListener('contextmenu', e => {
+    const t = e.target.closest('[data-menu]');
+    if (!t) return;
+    e.preventDefault();
+    t.dataset.menu === 'acc' ? accMenu(t.dataset.id) : groupMenu(t.dataset.k);
+  });
+  // Double-click to rename. The first click re-draws the sidebar, so the browser never fires
+  // 'dblclick' (the two clicks hit different elements) – use the click count instead.
+  document.addEventListener('click', e => {
+    if (e.detail !== 2) return;
+    const direct = e.target.closest('[data-rename-acc], [data-rename-grp]');
+    const t = e.target.closest('#nav [data-menu]');
+    if (!direct && !t) return;
+    e.stopImmediatePropagation();
+    if (direct) return direct.dataset.renameAcc ? rename('acc', direct.dataset.renameAcc, direct) : rename('group', direct.dataset.renameGrp, direct);
+    if (t.dataset.menu === 'acc') return rename('acc', t.dataset.id);
+    groups[t.dataset.k].collapsed = !groups[t.dataset.k].collapsed; // undo the first click's fold
+    render();
+    rename('group', t.dataset.k);
+  }, true);
+
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (!$('#ask').classList.contains('hide')) $('#askNo').click();
+    else if (!$('#edit').classList.contains('hide')) $('#editNo').click();
+  });
+
+  $('#theme').onclick = e => {
+    const b = e.target.closest('[data-theme]');
+    if (!b) return;
+    theme = b.dataset.theme;
+    localStorage.setItem('theme', JSON.stringify(theme));
+    api.theme(theme);
+    render();
+  };
+
+  /* ---------- edit a saved password ---------- */
+
+  async function editCred(id) {
+    const c = creds.find(c => c.id === id), old = await api.credsReveal(id);
+    if (!c || !old) return;
+    $('#editTitle').textContent = 'Edit password'; $('#editSiteField').hidden = true;
+    $('#editSite').textContent = groups[c.group]?.name || c.group;
+    $('#editUser').value = old.username; $('#editPw').value = old.password;
+    $('#editPw').type = 'password'; $('#editHint').textContent = '';
+    $('#edit').classList.remove('hide');
+    setTimeout(() => { $('#editPw').focus(); $('#editPw').select(); });
+    const close = () => $('#edit').classList.add('hide');
+    $('#editNo').onclick = close;
+    $('#edit').onmousedown = e => { if (e.target.id === 'edit') close(); };
+    $('#editShow').onclick = () => { $('#editPw').type = $('#editPw').type === 'password' ? 'text' : 'password'; };
+    $('#editForm').onsubmit = async e => {
+      e.preventDefault();
+      const username = $('#editUser').value.trim(), password = $('#editPw').value;
+      if (!password) return void ($('#editHint').textContent = 'Password can’t be empty.');
+      const r = await api.credsUpdate({ id, username, password });
+      if (r === 'dup') return void ($('#editHint').textContent = 'Another saved login on this site already uses that username.');
+      if (!r) return void ($('#editHint').textContent = 'Couldn’t save — this password may have been deleted.');
+      // Logins named after the old username follow the rename.
+      for (const a of accs) if (a.credId === id && a.label === old.username && username) a.label = username;
+      save(); close();
+      await refreshCreds(); render();
+      toast('Password updated');
+    };
+  }
+
+  // Save a login by hand (e.g. a Google account, whose sign-in page refuses to run inside the app).
+  function addCred({ site = '', username = '' } = {}) {
+    $('#editTitle').textContent = 'Add password'; $('#editSite').textContent = '';
+    $('#editSiteField').hidden = false;
+    $('#editSiteIn').value = site; $('#editUser').value = username; $('#editPw').value = '';
+    $('#editPw').type = 'password'; $('#editHint').textContent = '';
+    $('#edit').classList.remove('hide');
+    setTimeout(() => (site ? (username ? $('#editPw') : $('#editUser')) : $('#editSiteIn')).focus());
+    const close = () => $('#edit').classList.add('hide');
+    $('#editNo').onclick = close;
+    $('#edit').onmousedown = e => { if (e.target.id === 'edit') close(); };
+    $('#editShow').onclick = () => { $('#editPw').type = $('#editPw').type === 'password' ? 'text' : 'password'; };
+    $('#editForm').onsubmit = async e => {
+      e.preventDefault();
+      let host = '';
+      try { host = hostOf(normUrl($('#editSiteIn').value)); } catch {}
+      if (!host.includes('.')) return void ($('#editHint').textContent = 'Enter the website, like google.com');
+      const group = groups[host] ? host : rootOf(host);
+      const username = $('#editUser').value.trim(), password = $('#editPw').value;
+      if (!password) return void ($('#editHint').textContent = 'Password can’t be empty.');
+      await api.credsSave({ group, username, password });
+      close();
+      await refreshCreds(); render();
+      toast(`Saved for ${siteName(group)}`);
+    };
+  }
+
+  // In-app confirm dialog (the native one ignores the app's font and theme).
+  function ask(title, msg, ok = 'Remove') {
+    return new Promise(resolve => {
+      $('#askTitle').textContent = title; $('#askMsg').textContent = msg; $('#askYes').textContent = ok;
+      $('#ask').classList.remove('hide');
+      setTimeout(() => $('#askYes').focus());
+      const done = v => { $('#ask').classList.add('hide'); resolve(v); };
+      $('#askYes').onclick = () => done(true);
+      $('#askNo').onclick = () => done(false);
+      $('#ask').onmousedown = e => { if (e.target.id === 'ask') done(false); };
+    });
+  }
+
+  // Address bar: on a site, Enter goes to an address or searches Google. With no site open it
+  // filters the sidebar while typing; Enter adds an address as a new login, or searches Google.
+  // Select the whole address on focus; swallow the first mouseup so the click doesn't undo the selection.
+  let urlJustFocused = false;
+  document.addEventListener('focusin', e => { if (e.target.id === 'url') { e.target.select(); urlJustFocused = true; } });
+  document.addEventListener('mouseup', e => { if (e.target.id === 'url' && urlJustFocused) e.preventDefault(); urlJustFocused = false; });
+  $('#url').oninput = e => { if (!cur) { query = e.target.value.trim(); if (page === 'new') page = 'home'; render(); } };
+  $('#url').onkeydown = e => {
+    const v = views[cur], u = e.target;
+    if (e.key === 'Escape') {
+      if (v) { u.value = nav[cur]?.url || ''; u.blur(); v.focus(); }
+      else { u.value = ''; query = ''; u.blur(); render(); }
+    }
+    if (e.key === 'Enter') { u.blur(); go(u.value); }
+  };
+  $('#omniIn').onkeydown = e => {
+    if (e.key === 'Escape') closeOmni();
+    if (e.key === 'Enter') { const raw = e.target.value; closeOmni(); go(raw); }
+  };
+  $('#omniIn').onblur = closeOmni;
+
+  // On a site: open the address there, or Google the words. No site open: add the address as a new login, or Google it.
+  function go(raw) {
+    raw = raw.trim();
+    if (!raw) return;
+    const v = views[cur];
+    if (v) { v.loadURL(isAddr(raw) ? normUrl(raw) : 'https://www.google.com/search?q=' + encodeURIComponent(raw)).catch(() => {}); v.focus(); } // failures show in the page
+    else { query = ''; isAddr(raw) ? addSite(raw) : googleSearch(raw); }
+  }
+
+  (async () => {
+    document.body.classList.toggle('win', api.platform !== 'darwin');
+    api.theme(theme);
+    wvPreload = (await api.paths()).webviewPreload;
+    await refreshCreds();
+    save();
+    render();
+    for (const k in groups) if (groups[k].v !== 3 || !groups[k].icon) fetchMeta(k);
+    document.querySelectorAll('i[data-icon]').forEach(i => { i.outerHTML = icon(i.dataset.icon); });
+  })();
+</script>
+</body>
+</html>
