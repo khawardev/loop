@@ -1,5 +1,5 @@
 # Builds the Mac and Windows installers on real machines and publishes them as a GitHub Release.
-# Trigger: push a version tag, e.g.  npm version patch && git push --follow-tags
+# Trigger: npm run release (bumps the version, tags, pushes). See scripts/release.mjs.
 # Installed apps pick the new release up automatically (electron-updater).
 name: Release
 on:
@@ -8,7 +8,19 @@ on:
 permissions:
   contents: write
 jobs:
+  # Create the release once up front; parallel builds racing to create it made duplicate releases.
+  create-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history + tags, for the release notes
+      - run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" > notes.md && cat notes.md
+      - run: gh release create "$GITHUB_REF_NAME" --title "Loop ${GITHUB_REF_NAME#v}" --notes-file notes.md
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   build:
+    needs: create-release
     strategy:
       matrix:
         include:

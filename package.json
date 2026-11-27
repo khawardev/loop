@@ -13,7 +13,7 @@
     "build": "npm run icons && electron-builder --mac dir --arm64 --publish never",
     "dist:mac": "npm run icons && electron-builder --mac --universal --publish never",
     "dist:win": "npm run icons && electron-builder --win --x64 --publish never",
-    "release": "npm run icons && electron-builder --publish always"
+    "release": "node scripts/release.mjs"
   },
   "build": {
     "appId": "app.loop.desktop",
