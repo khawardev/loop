@@ -1,6 +1,6 @@
 # Builds the Mac and Windows installers on real machines and publishes them as a GitHub Release.
 # Trigger: every push to main. If the pushed commit isn't already tagged (npm run release tags it),
-# CI bumps the patch version, commits + tags it back to main. Run `git pull` locally after pushing.
+# CI tags it with the next patch version (no commit pushed back, so no `git pull` needed); the build sets that version in package.json.
 # Installed apps pick the new release up automatically (electron-updater).
 name: Release
 on:
@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,14 +27,13 @@ jobs:
         run: |
           tag=$(git tag --points-at HEAD 'v*' | head -1)
           if [ -z "$tag" ]; then
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            npm version patch -m 'chore: release %s'
-            tag=v$(node -p "require('./package.json').version")
-            # atomic: if main moved meanwhile, push nothing; the queued run for the newer push releases it
-            git push --atomic origin HEAD:main "$tag"
+            last=$(git tag -l 'v*' --sort=-v:refname | head -1)
+            tag=v$(node -p "const [a,b,c]=('${last:-v0.0.0}'.slice(1)).split('.').map(Number); [a,b,c+1].join('.')")
+            git tag "$tag"
+            git push origin "$tag"
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
       - run: node scripts/release-notes.mjs "$TAG" > notes.md && cat notes.md
         env:
           TAG: ${{ steps.version.outputs.tag }}
@@ -54,12 +54,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.create-release.outputs.tag }} # the bumped version, so the build publishes to it
+          ref: ${{ needs.create-release.outputs.tag }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      # tag's version may be ahead of package.json (CI-tagged pushes); electron-builder publishes to package.json's version
+      - run: npm version ${{ needs.create-release.outputs.version }} --no-git-tag-version --allow-same-version
       - run: npm run icons
       - run: npx electron-builder ${{ matrix.args }} --publish always
         env:

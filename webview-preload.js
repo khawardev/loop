@@ -6,9 +6,11 @@ const { ipcRenderer, webFrame } = require('electron');
 // browser. Runs in the page's own world before its scripts.
 // On Google sign-in, present as Firefox instead (Google blocks embedded Chromium; see FIREFOX_UA in main.js).
 if (location.hostname === 'accounts.google.com') {
+  // Keep 140 (Firefox ESR): tested 2026-11-27, Google accepted ESR 140 3/3 but rejected current Firefox 157 3/3.
+  const FF = 140;
   const ua = process.platform === 'win32'
-    ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0'
-    : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0';
+    ? `Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:${FF}.0) Gecko/20100101 Firefox/${FF}.0`
+    : `Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:${FF}.0) Gecko/20100101 Firefox/${FF}.0`;
   webFrame.executeJavaScript(`(() => {
     const N = Navigator.prototype, def = (k, v) => Object.defineProperty(N, k, { get: () => v, configurable: true });
     def('userAgent', ${JSON.stringify(ua)}); def('appVersion', ${JSON.stringify(ua.slice(8))}); def('vendor', '');

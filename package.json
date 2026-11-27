@@ -26,10 +26,18 @@
       "preload.js",
       "webview-preload.js",
       "index.html",
+      "app.js",
       "icons.js",
       "build/icon.png",
       "package.json"
     ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
     "publish": [
       {
         "provider": "github",

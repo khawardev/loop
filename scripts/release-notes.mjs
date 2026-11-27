@@ -2,12 +2,21 @@
 //   feat: …  → "Added"    fix: …  → "Fixed"      perf:/anything else → "Improved"
 //   "feat: Updates page — see what's new" → "**Updates page** — see what's new" (text before " — " is bold)
 //   chore/ci/build/docs/test/style/refactor commits and version bumps are left out (users don't care).
+// release-notes.md, when edited for this release, replaces all of this (see below).
 // Usage: node scripts/release-notes.mjs [tag]   (tag = the release being made; default HEAD)
 import { execFileSync } from 'child_process';
 
 const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
 const to = process.argv[2] || 'HEAD';
 const from = git('describe', '--tags', '--abbrev=0', `${to}^`);
+
+// Hand-written notes win: if release-notes.md changed since the last release, it is this release's changelog
+// (plain-English "**Feature** — what it does for you" bullets, like 1.0.0). Unchanged → fall back to commit titles.
+const NOTES = 'release-notes.md';
+if (from && git('diff', '--name-only', from, to, '--', NOTES)) {
+  const text = git('show', `${to}:${NOTES}`).replace(/<!--[\s\S]*?-->/g, '').trim();
+  if (text) { console.log(text); process.exit(0); }
+}
 const subjects = git('log', '--no-merges', '--pretty=%s', from ? `${from}..${to}` : to).split('\n').filter(Boolean);
 
 const groups = { Added: [], Fixed: [], Improved: [] };

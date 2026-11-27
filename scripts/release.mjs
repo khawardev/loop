@@ -2,7 +2,7 @@
 //   npm run release -- "feat: add update page"          commit everything with that message, bump patch, publish
 //   npm run release -- minor "feat: big new thing"       same, bump minor (patch | minor | major)
 //   npm run release                                      nothing to commit: just bump patch and publish
-// It bumps the version, tags it, and pushes. (A plain `git push` to main also releases: CI bumps patch.) GitHub Actions then builds the DMG + EXE, writes the release
+// It bumps the version, tags it, and pushes. (A plain `git push` to main also releases: CI tags the next patch, no commit to pull.) GitHub Actions then builds the DMG + EXE, writes the release
 // notes from your commit messages, and installed apps show the update (with a dot) within 4 hours or on next launch.
 import { execFileSync } from 'child_process';
 
@@ -24,7 +24,10 @@ run('git', 'pull', '--rebase', '--autostash');
 console.log('\nUsers will see these notes:\n');
 run('node', 'scripts/release-notes.mjs');
 
-run('npm', 'version', bump, '-m', 'chore: release %s');
+// CI-tagged releases don't bump package.json, so start from the newest tag
+const last = out('git', 'tag', '-l', 'v*', '--sort=-v:refname').split('\n')[0];
+if (last) run('npm', 'version', last.slice(1), '--no-git-tag-version', '--allow-same-version');
+run('npm', 'version', bump, '--force', '-m', 'chore: release %s');
 run('git', 'push', '--follow-tags');
 const v = JSON.parse(out('git', 'show', 'HEAD:package.json')).version;
 console.log(`\nv${v} pushed. Build + release (~5 min): https://github.com/khawardev/loop/actions`);

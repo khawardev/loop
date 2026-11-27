@@ -1,10 +1,14 @@
 const { app, BrowserWindow, ipcMain, net, session, nativeTheme, safeStorage, Menu, shell, dialog } = require('electron');
-const { autoUpdater } = require('electron-updater');
 const isMac = process.platform === 'darwin';
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { pathToFileURL } = require('url');
+
+// Only the app's own page may call the main process (not websites, popups or a navigated-away frame).
+const trusted = e => e.sender === mainWin?.webContents && e.senderFrame && !e.senderFrame.parent && e.senderFrame.url.startsWith('file:');
+const guard = fn => (e, ...a) => { if (!trusted(e)) throw new Error('blocked IPC from ' + e.senderFrame?.url); return fn(e, ...a); };
+const handle = (ch, fn) => ipcMain.handle(ch, guard(fn));
 
 // The app is called Loop, but it keeps its original internal name: that name picks the data folder
 // (~/Library/Application Support/Accounts: logins, sessions) and the Keychain key ("Accounts Safe Storage")
@@ -32,9 +36,11 @@ const BRANDS = `"Google Chrome";v="${CHROME_MAJOR}", "Chromium";v="${CHROME_MAJO
 const FULL_BRANDS = `"Google Chrome";v="${CHROME_FULL}", "Chromium";v="${CHROME_FULL}", "Not=A?Brand";v="24.0.0.0"`;
 // Google sign-in refuses embedded Chromium ("This browser or app may not be secure") but accepts Firefox, so on
 // accounts.google.com only we present as Firefox: no Chrome client hints, Firefox user agent (page side: webview-preload.js).
+// Keep 140 (Firefox ESR): tested 2026-11-27, Google accepted ESR 140 3/3 but rejected current Firefox 157 3/3.
+const FF = 140;
 const FIREFOX_UA = process.platform === 'win32'
-  ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0'
-  : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0';
+  ? `Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:${FF}.0) Gecko/20100101 Firefox/${FF}.0`
+  : `Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:${FF}.0) Gecko/20100101 Firefox/${FF}.0`;
 const isGoogleSignin = url => { try { return new URL(url).hostname === 'accounts.google.com'; } catch { return false; } };
 const branded = new WeakSet();
 function chromeIdentity(ses) {
@@ -84,18 +90,46 @@ async function syncGoogleCookies(ses) {
   });
 }
 
-// Popups (OAuth, "open in new window") must share the account's isolated session.
+// Popups (OAuth, "open in new window") must share the account's isolated session, and so must their own popups.
+function popupsShareSession(wc) {
+  wc.setWindowOpenHandler(() => ({
+    action: 'allow',
+    overrideBrowserWindowOptions: { webPreferences: { session: wc.session, sandbox: true, contextIsolation: true, nodeIntegration: false } },
+  }));
+  wc.on('did-create-window', w => popupsShareSession(w.webContents));
+}
 app.on('web-contents-created', (_, wc) => {
   if (wc.getType() === 'webview') {
     chromeIdentity(wc.session);
     syncGoogleCookies(wc.session);
+    askPermissions(wc.session);
     wc.on('before-input-event', onShortcutKey);
-    wc.setWindowOpenHandler(() => ({
-      action: 'allow',
-      overrideBrowserWindowOptions: { webPreferences: { session: wc.session } },
-    }));
+    popupsShareSession(wc);
   }
 });
+
+/* ---------- site permissions (camera, mic, location…) ---------- */
+
+// Electron grants every permission silently by default; ask once per site per run instead, like a browser.
+const SILENT = new Set(['fullscreen', 'clipboard-sanitized-write', 'pointerLock', 'notifications']);
+const asked = new WeakSet();
+function askPermissions(ses) {
+  if (asked.has(ses)) return;
+  asked.add(ses);
+  const answers = new Map(); // origin + permission → allowed, for this run only
+  ses.setPermissionRequestHandler(async (wc, permission, cb, details) => {
+    if (SILENT.has(permission)) return cb(true);
+    let origin; try { origin = new URL(details.requestingUrl || wc.getURL()).origin; } catch { return cb(false); }
+    const what = permission === 'media' ? (details.mediaTypes || []).map(t => t === 'video' ? 'camera' : 'microphone').join(' and ') || 'camera or microphone'
+      : permission === 'geolocation' ? 'your location' : permission === 'openExternal' ? `open ${details.externalURL?.split(':')[0] || 'another'} app` : permission;
+    const key = `${origin} ${permission} ${what}`;
+    if (!answers.has(key)) {
+      const { response } = await dialog.showMessageBox(mainWin, { type: 'question', buttons: ['Allow', 'Block'], defaultId: 0, cancelId: 1, message: `${origin} wants to use ${what}.` });
+      answers.set(key, response === 0);
+    }
+    cb(answers.get(key));
+  });
+}
 
 /* ---------- site name + favicon ---------- */
 
@@ -116,7 +150,7 @@ async function iconData(url) {
   } catch { return null; }
 }
 
-ipcMain.handle('meta', async (_, url) => {
+handle('meta', async (_, url) => {
   const u = new URL(url);
   const root = rootOf(u.hostname);
   const base = root.split('.')[0];
@@ -150,7 +184,7 @@ ipcMain.handle('meta', async (_, url) => {
   return out;
 });
 
-ipcMain.handle('icon', (_, url) => iconData(url));
+handle('icon', (_, url) => iconData(url));
 
 /* ---------- saved passwords (encrypted with the macOS Keychain via safeStorage) ---------- */
 
@@ -160,17 +194,17 @@ const writeCreds = list => fs.writeFileSync(credFile(), JSON.stringify(list), { 
 const enc = s => safeStorage.encryptString(s).toString('base64');
 const dec = s => safeStorage.decryptString(Buffer.from(s, 'base64'));
 
-ipcMain.handle('creds:list', () => readCreds().map(({ id, group, username, updated }) => ({ id, group, username, updated })));
-ipcMain.handle('creds:reveal', (_, id) => {
+handle('creds:list', () => readCreds().map(({ id, group, username, updated }) => ({ id, group, username, updated })));
+handle('creds:reveal', (_, id) => {
   const c = readCreds().find(c => c.id === id);
   return c && { username: c.username, password: dec(c.password) };
 });
 // 'same' = already saved, 'update' = same username with a new password, 'new' = not saved yet.
-ipcMain.handle('creds:check', (_, { group, username, password }) => {
+handle('creds:check', (_, { group, username, password }) => {
   const c = readCreds().find(c => c.group === group && c.username === username);
   return !c ? { status: 'new' } : dec(c.password) === password ? { status: 'same', id: c.id } : { status: 'update', id: c.id };
 });
-ipcMain.handle('creds:save', (_, { group, username, password }) => {
+handle('creds:save', (_, { group, username, password }) => {
   const list = readCreds();
   let c = list.find(c => c.group === group && c.username === username);
   if (!c) list.push(c = { id: crypto.randomUUID(), group, username });
@@ -180,7 +214,7 @@ ipcMain.handle('creds:save', (_, { group, username, password }) => {
   return c.id;
 });
 // Edit a saved login in place; 'dup' if another saved login on the site already has that username.
-ipcMain.handle('creds:update', (_, { id, username, password }) => {
+handle('creds:update', (_, { id, username, password }) => {
   const list = readCreds(), c = list.find(c => c.id === id);
   if (!c || !password) return false;
   if (list.some(o => o.id !== id && o.group === c.group && o.username === username)) return 'dup';
@@ -188,10 +222,10 @@ ipcMain.handle('creds:update', (_, { id, username, password }) => {
   writeCreds(list);
   return true;
 });
-ipcMain.handle('creds:delete', (_, id) => writeCreds(readCreds().filter(c => c.id !== id)));
+handle('creds:delete', (_, id) => writeCreds(readCreds().filter(c => c.id !== id)));
 
 // Google accounts signed into the shared Google jar (the same list Google's account picker shows).
-ipcMain.handle('google:accounts', () => new Promise(resolve => {
+handle('google:accounts', () => new Promise(resolve => {
   const req = net.request({ method: 'POST', url: 'https://accounts.google.com/ListAccounts?gpsia=1&source=ChromiumBrowser&json=standard', session: sharedJar(), useSessionCookies: true });
   let body = '';
   req.on('response', res => {
@@ -210,21 +244,21 @@ ipcMain.handle('google:accounts', () => new Promise(resolve => {
 
 // "Open in browser": only web addresses, never file:// or app links handed over by a page.
 // Google search suggestions for the address bar (the API sends no CORS headers, so the page can't call it).
-ipcMain.handle('suggest', async (_, q) => {
+handle('suggest', async (_, q) => {
   try {
     const r = await net.fetch(`https://suggestqueries.google.com/complete/search?client=firefox&q=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(3000) });
     return (await r.json())[1].slice(0, 6);
   } catch { return []; }
 });
-ipcMain.handle('focus-host', e => e.sender.focus());
-ipcMain.handle('open-external', (_, url) => { if (/^https?:\/\//i.test(url)) return shell.openExternal(url); });
+handle('focus-host', e => e.sender.focus());
+handle('open-external', (_, url) => { if (/^https?:\/\//i.test(url)) return shell.openExternal(url); });
 
-ipcMain.handle('clear', (_, id) => session.fromPartition('persist:' + id).clearStorageData());
-ipcMain.handle('paths', () => ({ webviewPreload: pathToFileURL(path.join(__dirname, 'webview-preload.js')).href }));
-ipcMain.on('theme', (_, mode) => { nativeTheme.themeSource = mode; });
+handle('clear', (_, id) => session.fromPartition('persist:' + id).clearStorageData());
+handle('paths', () => ({ webviewPreload: pathToFileURL(path.join(__dirname, 'webview-preload.js')).href }));
+ipcMain.on('theme', guard((_, mode) => { nativeTheme.themeSource = mode; }));
 
 // Native right-click menu; resolves with the chosen item's id (or null).
-ipcMain.handle('menu', (e, items) => new Promise(resolve => {
+handle('menu', (e, items) => new Promise(resolve => {
   const menu = Menu.buildFromTemplate(items.map(it => it === '-' ? { type: 'separator' } : { label: it.label, click: () => resolve(it.id) }));
   menu.popup({ window: BrowserWindow.fromWebContents(e.sender), callback: () => setTimeout(() => resolve(null), 50) });
 }));
@@ -322,7 +356,17 @@ app.whenReady().then(() => {
     ...(isMac ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 16, y: 16 } } : { autoHideMenuBar: true }),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1c1c' : '#f2f2f0',
     icon: path.join(__dirname, 'build/icon.png'),
-    webPreferences: { webviewTag: true, preload: path.join(__dirname, 'preload.js') },
+    webPreferences: { webviewTag: true, sandbox: true, contextIsolation: true, preload: path.join(__dirname, 'preload.js') },
+  });
+  // The app page never navigates or opens windows itself; a dropped link or stray window.open must not replace it.
+  win.webContents.on('will-navigate', e => e.preventDefault());
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  // Every website tab gets only our preload, Node off and the sandbox on, whatever the page's DOM asked for.
+  const WV_PRELOAD = path.join(__dirname, 'webview-preload.js');
+  win.webContents.on('will-attach-webview', (e, prefs, params) => {
+    if (prefs.preload && path.resolve(prefs.preload.replace(/^file:\/\//, '')) !== WV_PRELOAD) delete prefs.preload;
+    Object.assign(prefs, { nodeIntegration: false, nodeIntegrationInSubFrames: false, contextIsolation: true, sandbox: true, webSecurity: true, allowRunningInsecureContent: false });
+    if (!/^(https?:|about:blank)/i.test(params.src || '')) e.preventDefault();
   });
   if (!app.isPackaged) app.dock?.setIcon(path.join(__dirname, 'build/icon.png'));
   buildMenu(win);
@@ -388,6 +432,9 @@ async function installUpdate() {
 }
 
 async function installWin() {
+  const { autoUpdater } = require('electron-updater'); // Windows only; loaded on demand to keep startup lean
+  autoUpdater.removeAllListeners('error');
+  autoUpdater.on('error', err => console.warn('updater:', err?.message));
   autoUpdater.autoDownload = false;
   autoUpdater.removeAllListeners('download-progress');
   autoUpdater.on('download-progress', p => setUpd({ progress: Math.round(p.percent) }));
@@ -439,13 +486,12 @@ open ${q(appPath)}; rm -rf ${q(tmp)}`;
   app.quit();
 }
 
-ipcMain.handle('update:get', () => upd);
-ipcMain.handle('update:check', () => checkUpdates());
-ipcMain.handle('update:install', () => installUpdate());
+handle('update:get', () => upd);
+handle('update:check', () => checkUpdates());
+handle('update:install', () => installUpdate());
 
 function setupUpdates() {
   noteVersion();
-  autoUpdater.on('error', err => console.warn('updater:', err?.message));
   checkUpdates();
   setInterval(checkUpdates, 4 * 60 * 60 * 1000);
 }
