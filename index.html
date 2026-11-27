@@ -69,12 +69,15 @@
   #nav { flex: 1; overflow-y: auto; margin: 0 -8px 0 -10px; padding: 1px 8px 1px 10px; display: flex; flex-direction: column; gap: 3px; }
   #nav > * { flex: none; }
   /* Section nav: rows on the tray, the current one a small white panel. */
-  .item, .grp { position: relative; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px; border-radius: var(--r-control); cursor: pointer; color: var(--ink); font-size: 13.5px; }
+  .item, .grp { position: relative; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 8px; border-radius: var(--r-control); cursor: pointer; color: var(--subtle); font-size: 14px; }
   .item:hover, .grp:hover { background: var(--chip-hover); }
-  .item.on { background: var(--chip-hover); font-weight: 500; } /* active looks like hover */
+  .item.on { background: var(--chip-hover); font-weight: 500; color: var(--ink-strong); } /* active looks like hover */
+  /* Rows read muted until hovered or active; the part after "@" or ":" (email domain, port) stays fainter. */
+  .item:hover, .grp:hover { color: var(--ink); }
+  .lbl2 { color: var(--faint); font-weight: 400; }
   .item > svg { color: var(--subtle); }
   .item.on > svg { color: var(--ink); }
-  .item.faint { color: var(--subtle); }
+  .item.faint { color: var(--faint); }
   .item.faint > svg { width: 14px; height: 14px; margin: 0 1px; }
   .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .count { font-size: 12px; color: var(--subtle); font-variant-numeric: tabular-nums; }
@@ -113,10 +116,8 @@
   .badge { position: absolute; right: -6px; bottom: -5px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 99px; display: grid; place-items: center; font-size: 8.5px; line-height: 1; font-weight: 700; color: #fff; box-shadow: 0 0 0 2px var(--tray); }
   .lrow .badge { box-shadow: 0 0 0 2px var(--panel); }
   .acc-ico.lg .badge { min-width: 17px; height: 17px; font-size: 10px; }
-  .fav { flex: none; border-radius: 28%; object-fit: contain; } /* scales with size so the plate stays concentric with the icon's own rounded tile */
-  /* Same favicon look in light and dark: a white padded plate with the ring (black logos stay visible on dark). */
-  img.fav { background: #fff; padding: 2px; box-shadow: var(--shadow-panel); }
-  .fav.letter { box-shadow: var(--shadow-panel); }
+  /* Favicons sit bare everywhere, like a browser tab strip: no plate, padding or ring; corners scale with size. */
+  .fav { flex: none; border-radius: 22%; object-fit: contain; }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { background: var(--divider); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
@@ -376,6 +377,8 @@
   const icon = (name, cls = '') => (ICONS[name] || '').replace('<svg', `<svg class="hi ${cls}"`);
   const isDefaultLabel = l => /^Account \d+$/.test(l);
   // Redraw only when the markup changed: replacing rows under the cursor drops :hover for a frame (flicker).
+  // "hello@crously.com" → hello + muted "@crously.com"; "localhost:3000" → localhost + muted ":3000".
+  const labelHtml = t => { const m = String(t ?? '').match(/^([^@:]+)([@:].+)$/); return m ? `${esc(m[1])}<span class="lbl2">${esc(m[2])}</span>` : esc(t); };
   const setHTML = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } };
   // Reusable components (styles: "reusable components" in <style>).
   const btn = (label, act, variant = 'outline', ic = '') => `<button class="btn ${variant}" data-act="${act}">${ic ? icon(ic) : ''}${label}</button>`;
@@ -493,13 +496,13 @@
       const g = groups[k], open = !g.collapsed || query;
       h += `<div class="grp" draggable="true" data-act="toggle" data-k="${esc(k)}" data-menu="group">
         ${fav(k, 18)}
-        <span class="lbl">${esc(g.name)}</span><span class="count">${inGroup(k).length}</span>
+        <span class="lbl">${labelHtml(g.name)}</span><span class="count">${inGroup(k).length}</span>
         <button class="ibtn" data-act="addto" data-k="${esc(k)}" title="Add another login">${icon('plus')}</button></div>`;
       // Logins sit in a .kids wrapper that is always drawn, so expanding/collapsing can animate (see 'toggle').
       h += `<div class="kids ${open ? 'open' : ''}" data-kids="${esc(k)}"><div>`;
       for (const a of visibleAccs(k)) {
         h += `<div class="item acc ${a.id === cur ? 'on' : ''}" draggable="true" data-act="open" data-id="${a.id}" data-menu="acc" title="${esc(credOf(a)?.username || a.url)}">
-          ${avatar(a)}<span class="lbl" data-label="${a.id}">${esc(a.label)}</span>
+          ${avatar(a)}<span class="lbl" data-label="${a.id}">${labelHtml(a.label)}</span>
           ${views[a.id] ? '<span class="live" title="Loaded"></span>' : ''}<button class="ibtn" data-act="close" data-id="${a.id}" title="Close tab (⌘W) · password stays saved">${icon('x')}</button>
         </div>`;
       }
