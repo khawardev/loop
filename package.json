@@ -29,6 +29,7 @@
       "app.js",
       "icons.js",
       "build/icon.png",
+      "build/logo.svg",
       "package.json"
     ],
     "electronFuses": {

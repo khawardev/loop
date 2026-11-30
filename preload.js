@@ -3,6 +3,10 @@ const { contextBridge, ipcRenderer } = require('electron');
 const invoke = ch => (...a) => ipcRenderer.invoke(ch, ...a);
 
 contextBridge.exposeInMainWorld('api', {
+  downloadsList: invoke('downloads:list'),
+  downloadAction: invoke('downloads:action'),
+  onDownloads: fn => ipcRenderer.on('downloads', (_, list) => fn(list)),
+  onNewTab: fn => ipcRenderer.on('new-tab', (_, tab) => fn(tab)),
   meta: invoke('meta'),
   icon: invoke('icon'),
   clear: invoke('clear'),

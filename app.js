@@ -27,9 +27,10 @@ let icons = load('icons', {});     // {host: dataUrl} – per-website favicons, 
 let gAccounts = [];                // Google accounts signed in (shared across logins), from main.js
 let creds = [];                    // [{id, group, username}] – passwords stay in the main process
 let theme = load('theme', 'system');
-const views = {}, forms = {}, filled = {}, dismissed = {}, blocked = {};
+const views = {}, forms = {}, filled = {}, dismissed = {}, blocked = {}, newTabNavigation = {};
 const nav = {}; // per open login: {url, loading, back, fwd}
 let cur = null, page = 'home', query = '', prompt = null, wvPreload = '';
+let downloads = [];
 let upd = { state: 'idle', releases: [] }, justUpdated = null; // from main.js; see "updates" there
 
 // Older versions stored {id, name, url}.
@@ -117,7 +118,35 @@ function toast(msg) {
 // Bottom of the sidebar: Loop updates (dot when a new version is out) | theme switcher.
 function renderFoot() {
   const dot = upd.state === 'available' || upd.state === 'downloading';
-  setHTML($('#foot'), `<button class="pill ${!cur && page === 'updates' ? 'on' : ''}" data-act="updates" title="${dot ? `Loop ${esc(upd.latest?.version)} is available` : 'Updates & what’s new'}"><span class="logo"><img src="build/icon.png" alt=""></span>Loop updates${dot ? '<span class="dot"></span>' : ''}</button>${themeSeg()}`);
+  setHTML($('#foot'), `<button class="pill ${!cur && page === 'updates' ? 'on' : ''}" data-act="updates" title="${dot ? `Loop ${esc(upd.latest?.version)} is available` : 'Updates & what’s new'}"><span class="logo"><img src="build/logo.svg" alt=""></span>Loop updates${dot ? '<span class="dot"></span>' : ''}</button><button class="navbtn foot-download ${!cur && page === 'downloads' ? 'on' : ''}" data-act="downloads" title="Downloads" aria-label="Downloads">${icon('download')}</button>${themeSeg()}`);
+}
+
+const activeDownload = d => ['progressing', 'paused'].includes(d.state);
+const bytes = n => { if (!n) return '0 B'; const i = Math.min(3, Math.floor(Math.log(n) / Math.log(1024))); return `${(n / 1024 ** i).toFixed(i ? 1 : 0)} ${['B', 'KB', 'MB', 'GB'][i]}`; };
+const downloadPercent = d => d.total > 0 ? Math.min(100, Math.round(d.received / d.total * 100)) : 0;
+function renderDownloadIndicator() {
+  const active = downloads.filter(activeDownload), running = active.filter(d => d.state === 'progressing');
+  const el = $('#downloadIndicator');
+  el.hidden = !active.length;
+  if (!active.length) return;
+  const total = active.reduce((n, d) => n + d.total, 0), received = active.reduce((n, d) => n + d.received, 0);
+  const unknown = active.some(d => !d.total), percent = total ? Math.min(100, Math.round(received / total * 100)) : 0;
+  el.title = `${active.length} download${active.length === 1 ? '' : 's'} · ${running.length ? unknown ? 'Downloading' : percent + '%' : 'Paused'} — View downloads`;
+  el.setAttribute('aria-label', el.title);
+  setHTML(el, `<svg class="download-ring ${unknown && running.length ? 'indeterminate' : ''}" viewBox="0 0 40 40" aria-hidden="true"><circle class="track" cx="20" cy="20" r="17"/><circle class="value" cx="20" cy="20" r="17" pathLength="100" stroke-dasharray="${unknown ? 25 : percent} 100"/></svg>${icon(running.length ? 'download' : 'pause')}`);
+}
+function renderDownloads() {
+  const rows = downloads.map(d => {
+    const active = activeDownload(d), percent = downloadPercent(d);
+    const status = d.state === 'completed' ? 'Completed' : d.state === 'cancelled' ? 'Cancelled' : d.state === 'interrupted' ? 'Interrupted' : d.state === 'paused' ? 'Paused' : 'Downloading';
+    const action = (a, title, ic) => `<button class="ibtn" data-act="dl-${a}" data-id="${esc(d.id)}" title="${title}" aria-label="${title}">${icon(ic)}</button>`;
+    return `<div class="download-row">${icon('download')}<div class="download-detail"><div class="t">${esc(d.name)}</div><div class="s">${status} · ${bytes(d.received)}${d.total ? ' / ' + bytes(d.total) : ''}${active && d.total ? ' · ' + percent + '%' : ''}</div><div class="s download-source" title="${esc(d.url)}">${esc(safeHost(d.url))} · ${esc(new Date(d.started).toLocaleString())}</div>${active ? `<progress max="100" ${d.total ? `value="${percent}"` : ''} aria-label="Download progress for ${esc(d.name)}"></progress>` : ''}</div><div class="download-actions">${active ? action(d.state === 'paused' ? 'resume' : 'pause', d.state === 'paused' ? 'Resume download' : 'Pause download', d.state === 'paused' ? 'play' : 'pause') + action('cancel', 'Cancel download', 'x') : (d.state === 'completed' ? action('open', 'Open file', 'external') : '') + (d.path ? action('folder', 'Show in folder', 'folder') : '') + action('remove', 'Remove from history', 'x')}</div></div>`;
+  }).join('');
+  return `<div class="phead split"><div><h1>Downloads</h1><p class="desc">Files downloaded across all your tabs.</p></div>${downloads.some(d => !activeDownload(d)) ? btn('Clear finished', 'dl-clear') : ''}</div><div class="frame"><div class="fhead"><span class="ftitle">Your downloads</span>${chip(plural(downloads.length, 'file'))}</div><div class="fpanel flush">${rows || emptyBox('No downloads yet', 'Files you download from your sites will appear here.')}</div></div>`;
+}
+function onDownloads(list) {
+  downloads = list; renderDownloadIndicator();
+  if (!cur && page === 'downloads') $('#page').innerHTML = renderDownloads();
 }
 
 function renderNav() {
@@ -157,7 +186,7 @@ function renderBar() {
   r.dataset.act = st.loading ? 'stop' : 'reload';
   r.title = st.loading ? 'Stop loading' : 'Reload (⌘R)';
   r.innerHTML = icon(st.loading ? 'x' : 'reload');
-  $('#ustate').innerHTML = !a ? icon('search') : st.loading ? '<span class="spinner"></span>' : icon(/^https:/.test(url) ? 'lock' : 'warn');
+  $('#ustate').innerHTML = !a ? icon('search') : st.loading ? '<span class="spinner"></span>' : (/^https:/.test(url) ? '<img src="build/logo.svg" width="18" height="18" alt="Loop">' : icon('warn'));
   $('#url').placeholder = a ? '' : 'Search or enter address';
   if (document.activeElement !== $('#url')) $('#url').value = a ? url : query; // never clobber typing
   $('#progress').classList.toggle('on', !!st.loading);
@@ -392,6 +421,7 @@ function render() {
   if (editing) return;
   if (!drag) renderNav(); // redrawing mid-drag would destroy the row being dragged
   renderFoot();
+  renderDownloadIndicator();
   renderBar();
   renderCredBar();
   for (const id in views) views[id].classList.toggle('hide', id !== cur);
@@ -399,7 +429,7 @@ function render() {
   if (!cur) $('#find').classList.add('hide');
   $('#dragstrip').hidden = !!cur;
   // The new-tab page is left alone once drawn, so background re-renders don't wipe what's typed.
-  if (!cur && !(page === 'new' && $('#newUrl'))) $('#page').innerHTML = page === 'home' ? renderHome() : page === 'new' ? renderNewTab() : page === 'updates' ? renderUpdates() : renderPasswords();
+  if (!cur && !(page === 'new' && $('#newUrl'))) $('#page').innerHTML = page === 'home' ? renderHome() : page === 'new' ? renderNewTab() : page === 'updates' ? renderUpdates() : page === 'downloads' ? renderDownloads() : renderPasswords();
 }
 
 /* ---------- accounts & views ---------- */
@@ -408,10 +438,13 @@ function openView(id) {
   if (!views[id]) {
     const a = accs.find(a => a.id === id);
     const w = document.createElement('webview');
-    w.setAttribute('partition', 'persist:' + id); // separate cookies/login per account
+    w.setAttribute('partition', 'persist:' + (a.sessionId || id)); // separate cookies/login per account
     w.setAttribute('allowpopups', '');
     w.setAttribute('preload', wvPreload);
-    w.src = a.lastUrl || a.url; // reopen where this login last was
+    if (newTabNavigation[id]) {
+      w.addEventListener('dom-ready', () => { const options = newTabNavigation[id]; delete newTabNavigation[id]; w.loadURL(a.lastUrl || a.url, options).catch(() => {}); }, { once: true });
+    }
+    w.src = newTabNavigation[id] ? 'about:blank' : a.lastUrl || a.url; // reopen where this login last was
     w.addEventListener('page-favicon-updated', async e => {
       const g = groups[a.group], host = safeHost(w.getURL()), src = e.favicons[0];
       if (!src || !host) return;
@@ -424,7 +457,10 @@ function openView(id) {
       // Each login shows the icon of the exact page it is on (Docs vs Sheets share a host but not an icon).
       if (a.favicon?.d !== d || a.favicon?.host !== host) { a.favicon = { host, d }; save(); render(); }
     });
-    w.addEventListener('page-title-updated', e => remember(w.getURL(), e.title));
+    w.addEventListener('page-title-updated', e => {
+      remember(w.getURL(), e.title);
+      if (a.sessionId && e.title) { a.label = e.title; save(); render(); }
+    });
     w.addEventListener('did-navigate', e => {
       remember(e.url);
       filled[id] = false;
@@ -507,8 +543,8 @@ function closeTab(id) {
   const a = accs.find(a => a.id === id);
   if (!a) return;
   closeView(id);
-  api.clear(id);
   accs = accs.filter(x => x.id !== id);
+  if (!accs.some(x => (x.sessionId || x.id) === (a.sessionId || id))) api.clear(a.sessionId || id);
   if (!inGroup(a.group).length) delete groups[a.group];
   save(); render();
   toast(credOf(a) ? 'Tab closed · password kept in Passwords' : 'Tab closed');
@@ -518,15 +554,15 @@ async function removeAccount(id) {
   const a = accs.find(a => a.id === id);
   if (!await ask(`Remove “${a.label}”?`, `This signs it out of ${groups[a.group].name}. Saved passwords are kept.`)) return;
   closeView(id);
-  api.clear(id);
   accs = accs.filter(x => x.id !== id);
+  if (!accs.some(x => (x.sessionId || x.id) === (a.sessionId || id))) api.clear(a.sessionId || id);
   if (!inGroup(a.group).length) delete groups[a.group];
   save(); render();
 }
 
 async function removeGroup(k) {
   if (!await ask(`Remove ${groups[k].name}?`, `All ${inGroup(k).length} of its logins will be signed out and removed. Saved passwords are kept.`)) return;
-  for (const a of inGroup(k)) { closeView(a.id); api.clear(a.id); }
+  for (const a of inGroup(k)) { closeView(a.id); if (!accs.some(x => x.group !== k && (x.sessionId || x.id) === (a.sessionId || a.id))) api.clear(a.sessionId || a.id); }
   accs = accs.filter(a => a.group !== k);
   delete groups[k];
   save(); render();
@@ -792,7 +828,13 @@ document.addEventListener('click', async e => {
   e.stopPropagation();
   const { act, id, k, cred } = t.dataset;
   const v = views[cur];
+  if (act.startsWith('dl-')) {
+    const error = await api.downloadAction(id, act.slice(3));
+    if (error) toast(error);
+    return;
+  }
   switch (act) {
+    case 'downloads': cur = null; page = 'downloads'; render(); break;
     case 'home': cur = null; page = 'home'; render(); break;
     case 'passwords':
       cur = null; page = 'passwords'; render();
@@ -984,6 +1026,17 @@ function go(raw) {
   api.theme(theme);
   wvPreload = (await api.paths()).webviewPreload;
   await refreshCreds();
+  api.onDownloads(onDownloads);
+  downloads = await api.downloadsList();
+  api.onNewTab(({ sourceId, url, background, referrer, postData }) => {
+    const source = accs.find(a => views[a.id]?.getWebContentsId() === sourceId);
+    if (!source) { if (/^https?:/.test(url)) addSite(url); return; }
+    const a = { id: crypto.randomUUID(), group: source.group, url, label: 'New tab', sessionId: source.sessionId || source.id };
+    accs.push(a); save();
+    if (postData?.length) newTabNavigation[a.id] = { postData, httpReferrer: referrer };
+    const previous = cur; openView(a.id);
+    if (background) { cur = previous; render(); }
+  });
   api.onUpdate(onUpdate);
   upd = await api.updateGet();
   justUpdated = upd.justUpdated;

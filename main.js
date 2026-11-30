@@ -90,13 +90,15 @@ async function syncGoogleCookies(ses) {
   });
 }
 
-// Popups (OAuth, "open in new window") must share the account's isolated session, and so must their own popups.
+// Open requested windows as tabs in the same isolated login session.
 function popupsShareSession(wc) {
-  wc.setWindowOpenHandler(() => ({
-    action: 'allow',
-    overrideBrowserWindowOptions: { webPreferences: { session: wc.session, sandbox: true, contextIsolation: true, nodeIntegration: false } },
-  }));
-  wc.on('did-create-window', w => popupsShareSession(w.webContents));
+  wc.setWindowOpenHandler(({ url, disposition, referrer, postBody }) => {
+    if (/^(https?:|about:blank$)/i.test(url)) mainWin?.webContents.send('new-tab', {
+      sourceId: wc.id, url, background: disposition === 'background-tab',
+      referrer, postData: postBody?.data,
+    });
+    return { action: 'deny' };
+  });
 }
 app.on('web-contents-created', (_, wc) => {
   if (wc.getType() === 'webview') {
@@ -106,6 +108,65 @@ app.on('web-contents-created', (_, wc) => {
     wc.on('before-input-event', onShortcutKey);
     popupsShareSession(wc);
   }
+});
+
+/* ---------- download history and live transfers ---------- */
+const downloadFile = () => path.join(app.getPath('userData'), 'downloads.json');
+let downloads;
+const transfers = new Map(), downloadSessions = new WeakSet();
+function downloadList() {
+  if (!downloads) {
+    try { downloads = JSON.parse(fs.readFileSync(downloadFile(), 'utf8')); } catch { downloads = []; }
+    if (!Array.isArray(downloads)) downloads = [];
+    for (const d of downloads) if (['progressing', 'paused'].includes(d.state)) d.state = 'interrupted';
+  }
+  return downloads;
+}
+function sendDownloads(persist = false) {
+  if (persist) {
+    try {
+      fs.writeFileSync(downloadFile() + '.tmp', JSON.stringify(downloadList()));
+      fs.renameSync(downloadFile() + '.tmp', downloadFile());
+    } catch (err) { console.warn('Could not save download history:', err.message); }
+  }
+  if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('downloads', downloadList());
+}
+function trackDownloads(ses) {
+  if (downloadSessions.has(ses)) return;
+  downloadSessions.add(ses);
+  ses.on('will-download', (_, item) => {
+    const d = { id: crypto.randomUUID(), name: item.getFilename(), url: item.getURL(),
+      path: '', received: 0, total: item.getTotalBytes(), state: 'progressing', started: Date.now() };
+    downloadList().unshift(d);
+    transfers.set(d.id, item);
+    sendDownloads(true);
+    let lastSent = 0;
+    const sync = () => Object.assign(d, { path: item.getSavePath(), received: item.getReceivedBytes(), total: item.getTotalBytes() });
+    item.on('updated', (_, state) => {
+      sync(); d.state = state === 'interrupted' ? 'interrupted' : item.isPaused() ? 'paused' : 'progressing';
+      if (Date.now() - lastSent > 150 || d.state !== 'progressing') { lastSent = Date.now(); sendDownloads(); }
+    });
+    item.once('done', (_, state) => {
+      sync(); d.state = state; d.finished = Date.now(); transfers.delete(d.id); sendDownloads(true);
+    });
+  });
+}
+app.on('session-created', trackDownloads);
+handle('downloads:list', () => downloadList());
+handle('downloads:action', async (_, id, action) => {
+  const d = downloadList().find(d => d.id === id), item = transfers.get(id);
+  if (action === 'clear') { downloads = downloadList().filter(d => transfers.has(d.id)); sendDownloads(true); return; }
+  if (!d) return;
+  if (action === 'pause' && item && d.state === 'progressing') { item.pause(); d.state = 'paused'; }
+  if (action === 'resume' && item && item.canResume()) { item.resume(); d.state = 'progressing'; }
+  if (action === 'cancel' && item) item.cancel();
+  if (action === 'open' && d.state === 'completed') {
+    if (!fs.existsSync(d.path)) return 'This file was moved or deleted.';
+    return shell.openPath(d.path);
+  }
+  if (action === 'folder' && d.path) shell.showItemInFolder(d.path);
+  if (action === 'remove' && !item) downloads = downloadList().filter(x => x.id !== id);
+  sendDownloads(true);
 });
 
 /* ---------- site permissions (camera, mic, location…) ---------- */
@@ -347,6 +408,7 @@ function buildMenu(win) {
 }
 
 app.whenReady().then(() => {
+  trackDownloads(session.defaultSession);
   const win = new BrowserWindow({
     width: 1320,
     height: 860,
@@ -360,7 +422,7 @@ app.whenReady().then(() => {
   });
   // The app page never navigates or opens windows itself; a dropped link or stray window.open must not replace it.
   win.webContents.on('will-navigate', e => e.preventDefault());
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  popupsShareSession(win.webContents);
   // Every website tab gets only our preload, Node off and the sandbox on, whatever the page's DOM asked for.
   const WV_PRELOAD = path.join(__dirname, 'webview-preload.js');
   win.webContents.on('will-attach-webview', (e, prefs, params) => {

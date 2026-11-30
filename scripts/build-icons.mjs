@@ -3,6 +3,10 @@ import * as hi from '@hugeicons/core-free-icons';
 import { writeFileSync } from 'fs';
 
 const map = {
+  download: 'Download04Icon',
+  folder: 'FolderOpenIcon',
+  pause: 'PauseIcon',
+  play: 'PlayIcon',
   search: 'Search01Icon',
   home: 'MirrorRoundIcon',
   asterisk: 'Asterisk02Icon',
