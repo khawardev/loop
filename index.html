@@ -126,7 +126,8 @@
   .letter { display: inline-grid; place-items: center; background: var(--primary); color: var(--primary-fg); font-weight: 600; }
   /* Updates page: same frame/panel structure as Home and Passwords. */
   .upd { display: flex; align-items: center; gap: 12px; }
-  .upd .lt div { white-space: normal; }
+  .upd .lt div, .lrow.wrap .lt div { white-space: normal; }
+  .lrow.wrap .lt .s { display: block; }
   .bar { height: 6px; border-radius: 99px; background: var(--chip-hover); overflow: hidden; margin-top: 8px; }
   .bar > div { height: 100%; background: var(--primary); border-radius: 99px; transition: width .2s; }
   .err { margin-top: 6px; color: var(--danger); }

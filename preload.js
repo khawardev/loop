@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('api', {
   icon: invoke('icon'),
   clear: invoke('clear'),
   paths: invoke('paths'),
+  dataOpen: invoke('data:open'),
   menu: invoke('menu'),
   credsList: invoke('creds:list'),
   credsReveal: invoke('creds:reveal'),

@@ -29,7 +29,7 @@ let creds = [];                    // [{id, group, username}] – passwords stay
 let theme = load('theme', 'system');
 const views = {}, forms = {}, filled = {}, dismissed = {}, blocked = {}, newTabNavigation = {};
 const nav = {}; // per open login: {url, loading, back, fwd}
-let cur = null, page = 'home', query = '', prompt = null, wvPreload = '';
+let cur = null, page = 'home', query = '', prompt = null, wvPreload = '', dataDir = '';
 let downloads = [];
 let upd = { state: 'idle', releases: [] }, justUpdated = null; // from main.js; see "updates" there
 
@@ -275,7 +275,14 @@ function renderPasswords() {
         ${g.photo ? `<img class="fav size-7 rounded-full p-0" src="${esc(g.photo)}" alt="">` : `<span class="fav letter" style="width:28px;height:28px;border-radius:50%;font-size:14px">${esc((g.name || g.email)[0].toUpperCase())}</span>`}
         <div class="lt"><div class="t">${esc(g.name || g.email)}</div><div class="s">${esc(g.email)}</div></div></div>`).join('')}</div>`
       : `<div class="fpanel">${emptyBox('No Google accounts signed in', 'Sign into Google in any login and it shows up here — and in every login’s Google account picker.')}</div>`}
-    <div class="ffoot"><span>Shared by all logins</span><span>${gAccounts.length} total</span></div></div></div>`;
+    <div class="ffoot"><span>Shared by all logins</span><span>${gAccounts.length} total</span></div></div></div>
+    <div class="frame" style="margin-top:12px"><div class="fhead"><span class="ftitle">Where your data is stored</span>${btn(api.platform === 'darwin' ? 'Show in Finder' : 'Show folder', 'data-open', 'outline', 'external')}</div>
+    <div class="fpanel flush">${[
+      ['Folder on this computer', esc(dataDir.replace(/^\/Users\/[^/]+/, '~'))],
+      ['Passwords & usernames', `Saved in <b>credentials.json</b> in that folder, encrypted with a key kept in ${api.platform === 'darwin' ? 'your Mac’s Keychain (“Loop Safe Storage”)' : 'your Windows account'}. Never uploaded anywhere.`],
+      ['Logins, accounts & tabs', 'Cookies, sessions and open tabs live in the same folder.'],
+      ['Updates & reinstalling', 'Never touch this folder. Deleting Loop.app keeps everything — only deleting this folder removes it.'],
+    ].map(([t, s]) => `<div class="lrow wrap"><div class="lt"><div class="t">${t}</div><div class="s">${s}</div></div></div>`).join('')}</div></div>`;
 }
 
 /* ---------- updates ---------- */
@@ -296,7 +303,7 @@ function notesHtml(md) {
 
 function renderUpdates() {
   const { state, latest, current, packaged } = upd;
-  const safe = 'Your logins, passwords and tabs stay exactly as they are.';
+  const safe = `Your logins, passwords and tabs stay exactly as they are — they’re stored in ${esc(dataDir.replace(/^\/Users\/[^/]+/, '~'))}, which updates never touch.`;
   let t, sub, action = '', extra = '';
   if (!packaged) { t = 'Development build'; sub = 'Updates install in the downloaded app (DMG / EXE).'; }
   else if (state === 'available') { t = `Loop ${esc(latest.version)} is ready to install`; sub = `One click — Loop restarts by itself. ${safe}`; action = btn('Update now', 'upd-install', 'primary'); }
@@ -871,6 +878,7 @@ document.addEventListener('click', async e => {
     }
     case 'editcred': editCred(cred); break;
     case 'addcred': addCred(); break;
+    case 'data-open': api.dataOpen(); break;
     case 'external': commands.external(); break;
     case 'unblock': delete blocked[cur]; renderCredBar(); break;
     case 'openblocked': api.openExternal(blocked[cur].site); break;
@@ -1023,7 +1031,7 @@ function go(raw) {
   document.body.classList.toggle('win', api.platform !== 'darwin');
   document.body.classList.toggle('side-off', load('sideOff', false));
   api.theme(theme);
-  wvPreload = (await api.paths()).webviewPreload;
+  ({ webviewPreload: wvPreload, userData: dataDir } = await api.paths());
   await refreshCreds();
   api.onDownloads(onDownloads);
   downloads = await api.downloadsList();

@@ -315,7 +315,8 @@ handle('focus-host', e => e.sender.focus());
 handle('open-external', (_, url) => { if (/^https?:\/\//i.test(url)) return shell.openExternal(url); });
 
 handle('clear', (_, id) => session.fromPartition('persist:' + id).clearStorageData());
-handle('paths', () => ({ webviewPreload: pathToFileURL(path.join(__dirname, 'webview-preload.js')).href }));
+handle('paths', () => ({ webviewPreload: pathToFileURL(path.join(__dirname, 'webview-preload.js')).href, userData: app.getPath('userData') }));
+handle('data:open', () => shell.openPath(app.getPath('userData')));
 ipcMain.on('theme', guard((_, mode) => { nativeTheme.themeSource = mode; }));
 
 // Native right-click menu; resolves with the chosen item's id (or null).
