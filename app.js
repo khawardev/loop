@@ -310,10 +310,9 @@ function renderUpdates() {
   const rels = upd.releases.map(r => `<div class="rel"><div class="rh"><b>Loop ${esc(r.version)}</b>
       ${r.version === current ? chip('Installed', 'success') : ''}${packaged && r === latest && verGt(r.version, current) ? chip('New', 'info') : ''}
       <span class="host">${month(r.date)}</span></div>${notesHtml(r.notes)}</div>`).join('');
-  const ok = state === 'uptodate' || !packaged;
   return `<div><div class="phead"><h1>Loop updates</h1><p class="desc">New features and fixes for Loop · version ${esc(current)}</p></div>
-    <div class="updgrid"><div class="frame"><div class="fhead"><span class="ftitle">Status</span></div><div class="fpanel"><div class="upd"><span class="icon-circle ${ok ? 'success' : ''}">${icon(ok ? 'check' : 'update')}</span>
-      <div class="lt"><div class="t">${t}</div><div class="s">${sub}</div>${extra}</div>${action}</div></div></div>
+    <div class="updgrid"><div class="frame"><div class="fhead"><span class="ftitle">Status</span>${action}</div><div class="fpanel"><div class="upd">
+      <div class="lt"><div class="t">${t}</div><div class="s">${sub}</div>${extra}</div></div></div></div>
     <div class="frame"><div class="fhead"><span class="ftitle">Changelog</span></div>
       <div class="fpanel flush">${rels || `<div class="rel">${state === 'checking' ? 'Loading…' : 'No releases yet.'}</div>`}</div>
       <div class="ffoot"><span>From GitHub releases</span><span>${upd.releases.length} ${upd.releases.length === 1 ? 'release' : 'releases'}</span></div></div></div></div>`;

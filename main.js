@@ -520,15 +520,25 @@ async function installMac(rel) {
   }
   const tmp = fs.mkdtempSync(path.join(app.getPath('temp'), 'loop-update-'));
   const zip = path.join(tmp, 'Loop.zip');
-  const r = await net.fetch(rel.zip);
-  if (!r.ok) throw new Error(`download failed (${r.status})`);
-  const total = +r.headers.get('content-length') || 0;
   const out = fs.createWriteStream(zip);
-  let got = 0;
-  for await (const chunk of r.body) {
-    got += chunk.length;
-    if (!out.write(chunk)) await new Promise(res => out.once('drain', res));
-    if (total) upd.progress !== Math.round(got / total * 100) && setUpd({ progress: Math.round(got / total * 100) });
+  let got = 0, total = 0;
+  // Wi-Fi blips / sleep drop the ~200 MB download (net::ERR_NETWORK_CHANGED etc.): resume from where it stopped.
+  for (let tries = 1; ; tries++) {
+    try {
+      const r = await net.fetch(rel.zip, got ? { headers: { Range: `bytes=${got}-` } } : {});
+      if (!r.ok) throw new Error(`download failed (${r.status})`);
+      if (got && r.status !== 206) throw new Error('download couldn’t resume');
+      if (!got) total = +r.headers.get('content-length') || 0;
+      for await (const chunk of r.body) {
+        got += chunk.length;
+        if (!out.write(chunk)) await new Promise(res => out.once('drain', res));
+        if (total) upd.progress !== Math.round(got / total * 100) && setUpd({ progress: Math.round(got / total * 100) });
+      }
+      break;
+    } catch (err) {
+      if (tries >= 5) { out.destroy(); throw err; }
+      await new Promise(res => setTimeout(res, 2000 * tries));
+    }
   }
   await new Promise((res, rej) => out.end(err => err ? rej(err) : res()));
   const { execFileSync, spawn } = require('child_process');

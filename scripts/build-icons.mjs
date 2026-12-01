@@ -31,7 +31,6 @@ const map = {
   warn: 'AlertCircleIcon',
   edit: 'PencilEdit02Icon',
   external: 'LinkSquare02Icon',
-  update: 'NotificationCircleIcon',
   sidebar: 'SidebarLeftIcon',
 };
 
