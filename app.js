@@ -310,6 +310,7 @@ function renderUpdates() {
   else if (state === 'downloading') { t = `Downloading Loop ${esc(latest.version)}… ${upd.progress || 0}%`; sub = safe; extra = `<div class="bar"><div style="width:${upd.progress || 0}%"></div></div>`; }
   else if (state === 'installing') { t = 'Installing…'; sub = 'Loop will close and reopen in a moment.'; }
   else if (state === 'checking') { t = 'Checking for updates…'; sub = `You have version ${esc(current)}.`; }
+  else if (state === 'token') { t = 'Add your updates token'; sub = 'Loop’s releases are private: paste the read-only GitHub token to get updates.'; action = btn('Save', 'upd-token', 'primary'); extra = '<label class="field"><div><input id="updToken" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false"></div></label>'; }
   else if (state === 'error') { t = 'Couldn’t check for updates'; sub = 'Check your internet connection.'; action = btn('Try again', 'upd-check'); }
   else { t = justUpdated ? `Updated to Loop ${esc(current)}` : 'Loop is up to date'; sub = justUpdated ? 'All done — see what’s new below.' : `You have the latest version, ${esc(current)}.`; action = btn('Check again', 'upd-check', 'outline', 'reload'); }
   if (upd.error) extra += `<div class="err">${esc(upd.error)}</div>`;
@@ -851,6 +852,7 @@ document.addEventListener('click', async e => {
     case 'updates': commands.updates(); if (upd.state !== 'available') api.updateCheck(); break;
     case 'upd-check': api.updateCheck(); break;
     case 'upd-install': api.updateInstall(); break;
+    case 'upd-token': api.updateToken($('#updToken')?.value || ''); break;
     case 'findclose': closeFind(); break;
     case 'toggle': {
       groups[k].collapsed = !groups[k].collapsed; save();

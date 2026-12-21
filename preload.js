@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('api', {
   updateGet: invoke('update:get'),
   updateCheck: invoke('update:check'),
   updateInstall: invoke('update:install'),
+  updateToken: invoke('update:token'),
   onUpdate: fn => ipcRenderer.on('update', (_, u) => fn(u)),
   onCmd: fn => ipcRenderer.on('cmd', (_, c) => fn(c)),
   platform: process.platform,
